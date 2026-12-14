@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Unreleased
 
+- **Cluster Themes 0.37.4:** **Five**: the speed in figures in the rev counter is blue, so it stands out.
 - **Cluster Themes 0.37.3:** **Five**: the speed dial goes to 300 km/h (200 mph), the trip under the left dials is gone, and dial 5's car sits in the middle of the dial with its states further from it.
 - **Cluster Themes 0.37.2:** **Five**: no outside temperature and time under the left dials any more, only the trip.
 - **Cluster Themes 0.37.1:** **Five**: the outer dials are round again; dial 5 shows the car from above instead of text rows: the driven axles light up (AWD blue front and rear, RWD only the rear in red), the tailpipes glow with the exhaust flap (open red, closed blue, auto white), the state words beside it. Not yet tested on a car.

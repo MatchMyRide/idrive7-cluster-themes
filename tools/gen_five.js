@@ -197,7 +197,7 @@ const MAP = {};
     add({ id: 'tach_m', type: 'stripe', class: 'content', z: 8, conn: 2, x: Math.round(x0), y: Math.round(by - mh / 2), w: mw, h: mh, letterM: true, withM: true });
     text('tach_badge', '{{badgeRest}}', 'p_badge', x0 + mw + 6, by, 'fg', 8, 2, { align: 'left', sample: '440i' });
     text('tach_unit', '1/min x1000', 'p_tiny', ...P(633.3, 205), 'dim', 8, 2);
-    text('tach_speed', '{{speed}}', 'p_speed', ...P(633.3, 315), 'fg', 8, 2, { sample: '288' });
+    text('tach_speed', '{{speed}}', 'p_speed', ...P(633.3, 315), 'speedBlue', 8, 2, { sample: '288' });
     text('tach_kmh', '{{u:speedLc}}', 'p_unit', ...P(681.9, 330), 'dim', 8, 2, { align: 'left', sample: 'km/h' });
     text('tach_range', '{{range}}', 'p_val', ...P(628, 356), 'fg', 8, 2, { align: 'right', sample: '461' });
     text('tach_rangeU', '{{u:distLc}}', 'p_unit', ...P(632, 357.5), 'fg', 8, 2, { align: 'left', sample: 'km' });

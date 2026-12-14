@@ -110,6 +110,7 @@ const THEMES = {
         ink: [12, 12, 14, 255], accent: [226, 36, 40, 255], well: [0, 0, 0, 255],
         faceLite: [94, 80, 112, 255], faceDark: [30, 25, 38, 255], bezel: [200, 192, 200, 255], bezel2: [58, 52, 58, 255],
         dialRed: [226, 36, 40, 255], needle: [246, 245, 248, 255], hot: [235, 45, 40, 255],
+        speedBlue: [72, 152, 255, 255],     // the speed in figures in the rev counter, blue so it stands out
     },
     // Track (layout track.json): the race-dash frame of GT3 with amber headers, tyres and temps round a big gear.
     track: {
