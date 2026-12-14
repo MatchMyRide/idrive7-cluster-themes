@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Unreleased
 
+- **Cluster Themes 0.37.8:** **Five**: the dials' bezels no longer use pow() of a negative number (undefined in GLSL; a car GPU may draw nothing or black there).
 - **Cluster Themes 0.37.7:** **Five**: the rev counter goes to 7000 rpm (the M440i's B58 revs no higher): yellow from 6000, red from 6500, the LEDs the same and blinking in the red.
 - **Cluster Themes 0.37.6:** **Five**: a chequered finish flag beside DESTINATION in dial 4's directions.
 - **Cluster Themes 0.37.5:** **Five**: without the Waze map, dial 4 shows BMW's directions while a route runs (the turn's arrow, distance and street, the distance to the destination), and boost over oil pressure only when no route runs. "km/h" sits a little further from a three-figure speed.

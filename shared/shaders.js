@@ -2056,7 +2056,8 @@ void main() {
     // the bezel: a grey band, a bright line in it, a little brighter towards the top
     float f = clamp((r - inner) / u_bez.x, 0.0, 1.0);
     float lit = 0.75 + 0.25 * clamp(-d.y / R, -1.0, 1.0);
-    vec3 bz = mix(BZ2, BZ1 * lit, exp(-pow((f - u_bez.w) * 4.5, 2.0)));
+    float bl = (f - u_bez.w) * 4.5;                                      // (pow() of a negative number is undefined in GLSL)
+    vec3 bz = mix(BZ2, BZ1 * lit, exp(-bl * bl));
     c = over(vec4(bz, cov(abs(r - inner - u_bez.x * 0.5) - u_bez.x * 0.5)), c);
     c = scale(pc, u_hubs.xy, u_a1, u_t1, u_m1, u_warn.x, c);
     c = scale(pc, u_hubs.zw, u_a2, u_t2, u_m2, u_warn.y, c);
