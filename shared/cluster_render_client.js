@@ -117,6 +117,8 @@ class ClusterRender extends EventEmitter {
         this.backoff = 0;
         this.timer = null;
         this.layers = new Map();     /* ref -> { kind, opts, uniforms, parts, binds, anims, image, dirty, whole } */
+        this.layerHosts = new Map(); /* hosts from this app's layers: hosted target -> { into, msg } */
+        this.hostLayers = false;     /* the service takes a host from layers (its hello's host_layers) */
         this.nextRef = 1;
         this.pendingFrames = new Map();   /* ref -> frame message waiting for the socket */
         this.blocked = false;
@@ -208,6 +210,8 @@ class ClusterRender extends EventEmitter {
         if (ev.ev === 'hello') {
             this.backend = ev.backend;
             this.targets = ev.targets;
+            this.hostLayers = ev.host_layers === 1;   /* takes a host from layers (host('panel', ...)) */
+            if (this.hostLayers) this.layerHosts.forEach((h) => this._send(h.msg));
             this.ready = true;
             this.backoff = 0;
             this._pump();
@@ -218,11 +222,38 @@ class ClusterRender extends EventEmitter {
             this.emit('target', ev.target, ev.state, ev.holder, ev.reason, ev.guide_disabled === 1);
         } else if (ev.ev === 'budget') {
             this.emit('budget', ev.cap_kb_per_s, ev.max_kb_per_s, ev.reason);
+        } else if (ev.ev === 'hosting') {
+            this.emit('hosting', ev.target, ev);   /* this app's host from layers: ev.state live or waiting, ev.reason */
         } else if (ev.ev === 'error') {
+            /* a host from layers refused: the service ended it; forgotten unless one into another target was sent since */
+            const lh = ev.op === 'host' && 'into' in ev ? this.layerHosts.get(ev.target) : null;
+            if (lh && lh.into === ev.into) this.layerHosts.delete(ev.target);
             this.emit('refused', ev.op, ev.ref, ev.reason);
         } else if (ev.ev === 'status') {
             this.emit('status', ev.text);
         }
+    }
+
+    /* This app's layers on target `into` host opts.target there (PROTOCOL.md "Hosting from layers"): opts x, y,
+     * w, h (in into's pixels, at least 64 x 32), src_x, src_y, src_w, src_h (the part of opts.target shown; all of
+     * it without src_w / src_h), shown. Kept and sent again after a reconnect to a service whose hello has
+     * host_layers 1, until unhost(). A 'hosting' event says whether it is live. */
+    host(into, opts) { return this._hostFromLayers(into, opts); }
+
+    _hostFromLayers(into, opts) {
+        if (!into || !opts || !opts.target || opts.target === into) return false;
+        const m = { op: 'host', into: into, target: opts.target, x: opts.x, y: opts.y, w: opts.w, h: opts.h, shown: opts.shown === false ? 0 : 1 };
+        if (opts.src_w && opts.src_h) { m.src_x = opts.src_x || 0; m.src_y = opts.src_y || 0; m.src_w = opts.src_w; m.src_h = opts.src_h; }
+        this.layerHosts.set(opts.target, { into: into, msg: m });
+        if (this.ready && this.hostLayers) this._send(m);
+        return true;
+    }
+
+    /* Ends this app's host of target, whatever its into. */
+    unhost(target) {
+        const h = this.layerHosts.get(target);
+        this.layerHosts.delete(target);
+        if (this.ready && this.hostLayers) this._send({ op: 'unhost', into: h ? h.into : '', target: target });
     }
 
     _send(obj) { this._write(jsonMessage(obj)); }

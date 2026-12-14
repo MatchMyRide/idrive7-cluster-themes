@@ -62,7 +62,9 @@ Two classic round dials with chrome rings and an orange needle: speed on the lef
 
 ### Five
 
-Five overlapping round dials after a sports car's cluster: boost, speed (to 360 km/h, a notch cut out at its lower right), a big rev counter in the front with the M emblem and model from the Badge tab, the speed in figures, the range and a fuel arc, oil pressure over oil temperature, and coolant. Slate-violet faces lit from the lower left, thin grey bezels, white figures and needles, fine grooves round the rev counter's figures, a red band from the redline, blue and red marks at the ends of the temperature scales. Under the left dials the outside temperature, the time and the trip. Oil pressure is read from the engine unit over the read-only link (unverified on a car). Oil and coolant read °C and bar in every units setting. Not yet tested on a car.
+Five overlapping dials after a sports car's cluster, set up for the M440i: 1 (an oval) oil temperature over the top and water temperature round the bottom, 2 speed to 360 km/h, 3 a big rev counter in front with the M emblem and model from the Badge tab, yellow a thousand rpm below the redline and red from it, Hyper's LEDs round it, the speed in figures, the range and a blue fuel arc, 4 Waze's map in a round window, 5 (an oval) the exhaust flap and AWD / RWD. Slate-violet faces lit from the lower left, thin grey bezels, white figures and needles. Under the left dials the outside temperature, the time and the trip.
+
+**The map in dial 4:** turn on "Show Waze map inside the theme" and run Waze on Cluster (with cluster-render 0.8.2 or later). The theme then asks cluster-render to draw Waze's map in that window ("Hosting from layers"), and the window opens while the map shows. Without it, dial 4 shows boost over oil pressure (read from the engine unit, unverified on a car). Temperatures read in °C and pressures in bar in every units setting. Not yet tested on a car.
 
 <p align="center"><img src="../../docs/images/cluster-five.png" width="900" alt="Five theme"></p>
 
@@ -111,7 +113,7 @@ Calm and premium. One ribbon of light runs along under the top edge of the clust
 <p align="center"><img src="../../docs/images/cluster-ribbon.png" width="900" alt="Ribbon theme"></p>
 <p align="center"><img src="../../docs/images/cluster-ribbon-christmas.png" width="900" alt="Ribbon theme, Christmas edition"></p>
 
-Minimal, Roadster, Five, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon have no map window yet; with "Show Waze map inside the theme" on, Waze stays in its usual place while they show.
+Minimal, Roadster, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon have no map window yet; with "Show Waze map inside the theme" on, Waze stays in its usual place while they show.
 
 More themes are on the way.
 

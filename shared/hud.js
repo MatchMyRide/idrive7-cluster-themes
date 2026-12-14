@@ -115,7 +115,14 @@
  *             steps, per (steps per major), major [len, w], minor [len, w, inset], red ("redline" or 0..1), marks [blue,
  *             red], measure speed | rpm, else signal, min, max, speedScale { metric, us } (max), len, tail (needle px) }.
  *             "needle" { w [at the hub, at the tip], hub (radius), shadow (px) }, "fuel" { r, from, to } the fuel arc.
- *             Roles faceLite / faceDark (the face), bezel / bezel2, dialRed. The numbers are text widgets.
+ *             "sx" stretches it sideways (an oval; hubs and labels are placed in the round dial's space). A scale's
+ *             "warn" ("redline-1000" or 0..1) starts a yellow band up to the red one. "leds" { count } Hyper's LEDs round
+ *             the outside along scale 1 (white, yellow from the yellow band, red from the red one, blinking past it).
+ *             "win" [x, y, r]: a round window (target px) where a hosted map shows. Roles faceLite / faceDark (the
+ *             face), dialRed. The numbers are text widgets. A layout's "hostMap" { conn, x, y, w, h, src [x, y, w, h] }
+ *             asks cluster-render (0.8.2+, "Hosting from layers") to draw Waze's map (its "map" target) there, under
+ *             that connection's layers, while "Show Waze map inside the theme" is on; "mapUp" is then on while that
+ *             host is live and Waze shows its map (widgets with toggle "mapUp" / "!mapUp" swap the window in).
  *   meter     effect layer (shaders.js meter): a segmented bar, "signal" between "min" and "max" (raw units: km/h, C,
  *             bar, rpm), "segments" (20), "gap" px (4), "vertical": true fills upward; "colors" [3 roles] lit below
  *             "at"[0] / up to "at"[1] / past it (fractions of the bar), "trackColor" (track); "peak": ms (true = 3 s)
@@ -560,9 +567,13 @@ class HudApp {
         this.mapLayout = false;          // the active layout has a map window (a widget with holeWhen "mapUp")
         // the Waze map inside the theme (Cluster Themes, config.waze; waze.js): "mapUp" is on while it shows
         this.waze = this.config.waze ? new Waze(Object.assign({ dataDir: ctx.dataDir }, this.config.waze), this.log, () => this._guard('waze', () => {
-            if (this.mapLayout && this.setting('mapUp') !== this.mapShown) this._rebuild(); else this._status();
+            if ((this.mapLayout || this.hostMap) && this.setting('mapUp') !== this.mapShown) this._rebuild(); else this._status();
         })) : null;
         this.mapShown = false;           // "mapUp" when the layout was built
+        this.hostMap = null;             // the active layout's "hostMap": where Waze's map is hosted in the theme
+        this.hostClient = null;          // the connection whose layers host it
+        this.hostLive = false;           // cluster-render says that host is live (a short wait after a rebuild doesn't count)
+        this.hostLiveT = null;
         // the screen shared with the other app (screen.js): stepping aside while the driver gave it to the other one
         this.screen = new Screen(this.target === 'panel' ? 'cluster' : 'hud', ctx.dataDir, this.log,
             () => !!(this.started && this.activeName && this.activeName !== 'off'), () => this._guard('screen', () => this._rebuild()),
@@ -709,7 +720,10 @@ class HudApp {
     /** A setting's value, or its default when the saved value isn't one the schema allows. */
     setting(key) {
         // "mapUp": not saved, the Waze map is showing inside the theme now (the setting on, waze.js says so)
-        if (key === 'mapUp') return !!(this.waze && this.waze.up && this.ctx.settings.get('mapInTheme') === true);
+        if (key === 'mapUp') {
+            if (this.hostMap) return !!(this.hostLive && this.waze && this.waze.st && this.waze.st.state === 'showing' && this.ctx.settings.get('mapInTheme') === true);
+            return !!(this.waze && this.waze.up && this.ctx.settings.get('mapInTheme') === true);
+        }
         // "ribScale": not saved, the Ribbon's scale numbers to show: thousands on the bar, "c" while the camera dip is on
         if (key === 'ribScale') return String(this._barMax() / 1000) + (this._cameraOn() ? 'c' : '');
         const s = this.ctx.settings.item(key);
@@ -891,6 +905,18 @@ class HudApp {
             this._statusSoon();
         });
         c.on('budget', (capKb, maxKb, reason) => this.log.info('budget' + tag + ' ' + capKb + '/' + maxKb + ' kb/s (' + reason + ')'));
+        c.on('hosting', (target, ev) => this._guard('hosting', () => {
+            if (target !== 'map' || c !== this.hostClient) return;
+            this.log.info('map host' + tag + ': ' + ev.state + (ev.reason ? ' (' + ev.reason + ')' : ''));
+            clearTimeout(this.hostLiveT);
+            const set = (on) => {
+                this.hostLive = on;
+                if (this.hostMap && this.setting('mapUp') !== this.mapShown) this._rebuild(); else this._status();
+            };
+            // live at once; not live only once it stays so (a rebuild makes the layers anew for a moment)
+            if (ev.state === 'live') set(true);
+            else this.hostLiveT = setTimeout(() => this._guard('hosting', () => set(false)), 2500);
+        }));
         c.on('status', (text) => {
             this.log.info('cluster-render status: ' + text);
             const ids = sceneIdsOf(text);
@@ -922,6 +948,23 @@ class HudApp {
         this._startDme();
         if (this.waze) { this.waze.start(); this._wazeWant(); }
         this.screen.start();
+    }
+
+    /** A layout's "hostMap": Waze's map (cluster-render's "map" target) drawn in the theme, in that rect under that
+     *  connection's layers (cluster-render "Hosting from layers"), while "Show Waze map inside the theme" is on;
+     *  null (another layout, the setting off) ends it. Nothing is sent again while it stays the same. */
+    _hostMapFor(hm) {
+        const want = hm && this.setting('mapInTheme') === true && this.target === 'panel' ? hm : null;
+        const c = want ? this._clientAt(Math.max(0, Math.min(MAX_CONN - 1, want.conn || 0))) : null;
+        const key = want ? JSON.stringify(want) : '';
+        if (this.hostClient && (this.hostClient !== c || key !== this.hostKey)) { this.hostClient.unhost('map'); this.hostClient = null; }
+        this.hostMap = want;
+        if (!want) { this.hostLive = false; clearTimeout(this.hostLiveT); this.hostKey = ''; return; }
+        if (this.hostClient === c && key === this.hostKey) return;
+        const src = want.src || [];
+        c.host(this.target, { target: 'map', x: want.x, y: want.y, w: want.w, h: want.h, src_x: src[0], src_y: src[1], src_w: src[2], src_h: src[3], shown: true });
+        this.hostClient = c; this.hostKey = key;
+        this.log.info('map host: asked for Waze\'s map in ' + want.w + 'x' + want.h + ' at ' + want.x + ', ' + want.y + (c.hostLayers ? '' : ' (cluster-render has no host from layers yet; sent once it says so)'));
     }
 
     /** Waze's map on the panel only while the setting is on and the theme shown has a map window. */
@@ -1992,6 +2035,7 @@ class HudApp {
         this.mapLayout = false;
         this.mapShown = this.setting('mapUp');
         if (name === 'off') {
+            this._hostMapFor(null);
             this._wazeWant();
             this.problem = null; this.layoutTheme = null; this.needsBoost = false; this.needsIntake = false; this.needsOilP = false; this.needsHv = false; this.needsFuel = false; this.needsGearOil = false;
             this.log.info('off: nothing drawn, BMW\'s own ' + (this.target === 'panel' ? 'cluster' : 'HUD') + ' shows');
@@ -2006,6 +2050,7 @@ class HudApp {
         }
         this.problem = null;
         this.mapLayout = layout.widgets.some((w) => w.holeWhen === 'mapUp');
+        this._hostMapFor(layout.hostMap || null);
         this._wazeWant();
         this.layoutSlots = layout.slots || [];
         this.layoutTheme = layout.theme && THEMES[layout.theme] ? layout.theme : null;
@@ -2453,11 +2498,16 @@ class HudApp {
             const L = (pt) => [pt[0] - w.x, pt[1] - w.y], S = w.scales || [], deg = Math.PI / 180;
             c.uniform(ref, 'u_size', [w.w, w.h]);
             c.uniform(ref, 'u_part', [w.part === 2 ? 2 : 1]);
-            c.uniform(ref, 'u_c', L(w.c).concat([w.R]));
+            const sx = w.sx || 1, real = (pt) => [w.c[0] + (pt[0] - w.c[0]) * sx, pt[1]];   // a point of the round dial on the oval
+            c.uniform(ref, 'u_c', L(w.c).concat([w.R, sx]));
             const bz = w.bezel || [6, 4, 0.5];
             c.uniform(ref, 'u_bez', [bz[0], bz[1], w.rim || w.R * 0.93, bz[2]]);
-            const h1 = L((S[0] && S[0].hub) || w.c), h2 = S[1] ? L(S[1].hub || w.c) : h1;
+            // the hubs: in the round dial's space for the face, on the oval for the needles
+            const hub = (sc) => (w.part === 2 ? real : (pt) => pt)((sc && sc.hub) || w.c);
+            const h1 = L(hub(S[0])), h2 = S[1] ? L(hub(S[1])) : h1;
             c.uniform(ref, 'u_hubs', h1.concat(h2));
+            const warn = [2, 2];
+            let bands = [2, 2];
             [1, 2].forEach((n) => {
                 const sc = S[n - 1];
                 if (!sc) { c.uniform(ref, 'u_a' + n, [0, 1, 0, 1]); c.uniform(ref, 'u_t' + n, [0, 0, 0, 0]); c.uniform(ref, 'u_m' + n, [2, 0, 0, 0]); return; }
@@ -2467,13 +2517,17 @@ class HudApp {
                 c.uniform(ref, 'u_a' + n, [sc.from * deg, (sc.to - sc.from) * deg, sc.steps, sc.per || 1]);
                 c.uniform(ref, 'u_t' + n, [ma[0], mi[0], ma[1], mi[1]]);
                 c.uniform(ref, 'u_m' + n, [red, sc.marks && sc.marks[0] ? 1 : 0, sc.marks && sc.marks[1] ? 1 : 0, mi[2] || 0]);
+                warn[n - 1] = sc.warn === 'redline-1000' ? Math.max(0, (this.setting('redline') - 1000 - mn) / (mx - mn)) : isNum(sc.warn) ? sc.warn : 2;
+                if (n === 1) bands = [warn[0] < 1.5 ? warn[0] : red, red];
             });
-            c.uniform(ref, 'u_cut', w.cut || [0, 0, 0, 0]);
+            c.uniform(ref, 'u_warn', warn);
+            c.uniform(ref, 'u_led', w.leds ? [w.leds.count || 54, bands[0], bands[1], 0] : [0, 0, 0, 0]);
+            const st = this.widgets.get(w.id);
+            if (st) st.bands = bands;
+            c.uniform(ref, 'u_hole', w.win ? [w.win[0] - w.x, w.win[1] - w.y, w.win[2]] : [0, 0, 0]);
             c.uniform(ref, 'u_groove', w.groove || [0, 0, 1, 0]);
             c.uniform(ref, 'u_lite', rgb(color(t, 'faceLite')));
             c.uniform(ref, 'u_dark', rgb(color(t, 'faceDark')));
-            c.uniform(ref, 'u_bz1', rgb(color(t, 'bezel')));
-            c.uniform(ref, 'u_bz2', rgb(color(t, 'bezel2')));
             c.uniform(ref, 'u_red', rgb(color(t, 'dialRed')));
             const nd = w.needle || {}, nw = nd.w || [8, 5];
             c.uniform(ref, 'u_nw', [nw[0], nw[1], nd.hub || 12, isNum(nd.shadow) ? nd.shadow : 2]);
@@ -2812,13 +2866,23 @@ class HudApp {
             });
             const fr = w.fuel ? this._raw('fuel') : null;
             const fuel = w.fuel ? (isNum(fr) ? Math.round(Math.min(1, Math.max(0, fr)) * 100) / 100 : 0) : -1;
-            const key = vals.join('|') + '|' + fuel;
+            let led = -1;
+            if (w.leds && S[0]) {
+                const raw = this._raw('rpm'), past = isNum(raw) && raw >= this.setting('redline');
+                led = vals[0] + 2 * (past ? (Math.floor(now / 100) % 2 ? 2 : 1) : 0);
+            }
+            const key = vals.join('|') + '|' + fuel + '|' + led;
             if (!force && key === x.last) return;
             x.last = key;
+            const sx = w.sx || 1;
             vals.forEach((v, i) => {
-                const sc = S[i], a = (sc.from + v * (sc.to - sc.from)) * deg;
-                x.c.uniform(x.ref, 'u_n' + (i + 1), [Math.sin(a), -Math.cos(a), sc.len || 0, sc.tail || 0]);
+                const sc = S[i], a = (sc.from + v * (sc.to - sc.from)) * deg, h = sc.hub || w.c;
+                // the tip in the round dial, then both ends on the oval
+                const tip = [h[0] + Math.sin(a) * (sc.len || 0) - w.c[0], h[1] - Math.cos(a) * (sc.len || 0)];
+                const dx = tip[0] * sx - (h[0] - w.c[0]) * sx, dy = tip[1] - h[1], len = Math.hypot(dx, dy) || 1;
+                x.c.uniform(x.ref, 'u_n' + (i + 1), [dx / len, dy / len, len, sc.tail || 0]);
             });
+            if (led >= 0) x.c.uniform(x.ref, 'u_led', [w.leds.count || 54, x.bands ? x.bands[0] : 2, x.bands ? x.bands[1] : 2, led]);
             if (w.fuel) x.c.uniform(x.ref, 'u_fuel', [w.fuel.r, w.fuel.from * deg, (w.fuel.to - w.fuel.from) * deg, fuel]);
         } else if (w.type === 'bgauge') {
             if (w.part === 1) return;          // the still half: set once
