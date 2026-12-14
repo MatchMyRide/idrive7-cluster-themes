@@ -60,6 +60,12 @@ Two classic round dials with chrome rings and an orange needle: speed on the lef
 
 <p align="center"><img src="../../docs/images/cluster-roadster.png" width="900" alt="Roadster theme"></p>
 
+### Five
+
+Five overlapping round dials after a sports car's cluster: boost, speed (to 360 km/h, a notch cut out at its lower right), a big rev counter in the front with the M emblem and model from the Badge tab, the speed in figures, the range and a fuel arc, oil pressure over oil temperature, and coolant. Slate-violet faces lit from the lower left, thin grey bezels, white figures and needles, fine grooves round the rev counter's figures, a red band from the redline, blue and red marks at the ends of the temperature scales. Under the left dials the outside temperature, the time and the trip. Oil pressure is read from the engine unit over the read-only link (unverified on a car). Oil and coolant read °C and bar in every units setting. Not yet tested on a car.
+
+<p align="center"><img src="../../docs/images/cluster-five.png" width="900" alt="Five theme"></p>
+
 ### Track
 
 A race dash for track days: a shift bar across the top, a big gear with the speed under it, all four tyres (pressure and temperature, from the car's tyre monitor) on the left, oil, coolant and boost on the right (changeable), and fuel.
@@ -105,7 +111,7 @@ Calm and premium. One ribbon of light runs along under the top edge of the clust
 <p align="center"><img src="../../docs/images/cluster-ribbon.png" width="900" alt="Ribbon theme"></p>
 <p align="center"><img src="../../docs/images/cluster-ribbon-christmas.png" width="900" alt="Ribbon theme, Christmas edition"></p>
 
-Minimal, Roadster, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon have no map window yet; with "Show Waze map inside the theme" on, Waze stays in its usual place while they show.
+Minimal, Roadster, Five, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon have no map window yet; with "Show Waze map inside the theme" on, Waze stays in its usual place while they show.
 
 More themes are on the way.
 

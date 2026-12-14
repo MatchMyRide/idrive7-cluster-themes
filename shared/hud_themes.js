@@ -98,6 +98,19 @@ const THEMES = {
         ink: [12, 12, 14, 255], accent: [255, 120, 40, 255], well: [0, 0, 0, 255],
         chrome: [222, 226, 232, 255], chrome2: [96, 100, 108, 255], needle: [255, 96, 32, 255], face: [6, 6, 8, 255],
     },
+    // Five (layout five.json): five round dials after a sports car's cluster: slate-violet faces lit from the lower left,
+    // thin grey bezels, white figures and needles, grey small print, a red band from the redline.
+    five: {
+        name: 'Five',
+        fg: [242, 240, 244, 255], dim: [176, 170, 182, 255], track: [44, 40, 52, 255], arc: [226, 36, 40, 255],
+        glow: 0, stripe: false,
+        bar: { low: [242, 240, 244], mid: [255, 170, 60], high: [255, 42, 42], midAt: 'shift' },
+        rev: { from: [242, 240, 244], to: [242, 240, 244] },
+        bg: [6, 6, 8, 255], panel: [6, 6, 8, 255], line: [150, 146, 156, 255], head: [226, 224, 230, 255],
+        ink: [12, 12, 14, 255], accent: [226, 36, 40, 255], well: [0, 0, 0, 255],
+        faceLite: [94, 80, 112, 255], faceDark: [30, 25, 38, 255], bezel: [200, 192, 200, 255], bezel2: [58, 52, 58, 255],
+        dialRed: [226, 36, 40, 255], needle: [246, 245, 248, 255],
+    },
     // Track (layout track.json): the race-dash frame of GT3 with amber headers, tyres and temps round a big gear.
     track: {
         name: 'Track',

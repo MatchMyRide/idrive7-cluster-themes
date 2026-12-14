@@ -1866,4 +1866,177 @@ void main() {
 }
 `;
 
-module.exports = { bgauge: BGAUGE, nline: NLINE, hframe: HFRAME, scarc: SCARC, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, dial: DIAL, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO };
+const RDIAL = `// A round dial after a sports-car cluster's (GLSL ES 1.00), the Five theme's: a slate-violet face lit from the lower left
+// and darker towards its rim, a thin grey bezel with a bright line, a black ring outside it over the dial behind, white
+// ticks from a rim circle inwards (u_t: major / minor length and width, minors inset by u_m.w), a red band from u_m.x
+// to the end, blue / red end marks (u_m.y / u_m.z), and on the rev counter fine grooves round the numbers. Up to two
+// scales, each round its own hub (the oil dial: pressure on top, temperature below). Angles: radians clockwise from
+// 12 o'clock, u_a = (start, sweep (may be negative), steps, steps per major). u_part 1 draws the still face (set once,
+// never redrawn); u_part 2 only what moves: the needles with their shadows, the hubs, and the fuel arc (u_fuel).
+// Big distances go through /64 (the car's GPU is mediump: fp16 overflows past ~256 px squared).
+precision mediump float;
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform float u_part;
+uniform vec3 u_c;         // the dial's centre (layer px) and the bezel's outer radius
+uniform vec4 u_bez;       // bezel width, black ring width outside it, the ticks' rim radius (round u_c), the bright line's place 0..1
+uniform vec4 u_hubs;      // the hubs (layer px): scale 1's, scale 2's
+uniform vec4 u_a1;
+uniform vec4 u_t1;        // major length, minor length, major width, minor width (px)
+uniform vec4 u_m1;        // red band from (0..1 of the scale; 2 = none), blue mark at the start, red mark past the end, minor inset px
+uniform vec4 u_a2;        // scale 2 (u_a2.z 0 = none)
+uniform vec4 u_t2;
+uniform vec4 u_m2;
+uniform vec4 u_cut;       // a notch cut out of the lower right (relative px): a slope from (x, y) up to the corner (z, w), then level
+uniform vec4 u_groove;    // grooves from u_groove.x to .y (x R), every .z px, strength .w (0 = none)
+uniform vec3 u_lite;      // face, lit side
+uniform vec3 u_dark;      // face, far side
+uniform vec3 u_bz1;       // bezel line
+uniform vec3 u_bz2;       // bezel body
+uniform vec3 u_red;
+uniform vec4 u_n1;        // needle 1: direction x, y, length, tail (px)
+uniform vec4 u_n2;        // needle 2 (length 0 = none)
+uniform vec4 u_nw;        // needle width at the hub, at the tip, hub radius, shadow offset
+uniform vec4 u_fuel;      // fuel arc: radius, start, sweep (radians), level 0..1 (< 0 = none)
+const float PI = 3.14159265;
+const vec3 TICK = vec3(0.93, 0.92, 0.94);
+const vec3 BLUE = vec3(0.27, 0.53, 0.95);
+const vec3 GREEN = vec3(0.3, 0.8, 0.33);
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+vec4 over(vec4 top, vec4 under) {
+    float a = top.a + under.a * (1.0 - top.a);
+    if (a <= 0.0) return vec4(0.0);
+    return vec4((top.rgb * top.a + under.rgb * under.a * (1.0 - top.a)) / a, a);
+}
+// the distance from hub h along unit dir to the ticks' rim circle
+float rimAt(vec2 h, vec2 dir) {
+    vec2 hc = (h - u_c.xy) / 64.0;
+    float b = dot(dir, hc), r = u_bez.z / 64.0;
+    return (-b + sqrt(max(b * b - dot(hc, hc) + r * r, 0.0))) * 64.0;
+}
+// a tick: a slim rounded bar along dir, from e - len to e (px from the hub), w wide; its coverage at d (from the hub)
+float tick(vec2 d, vec2 dir, float e, float len, float w) {
+    vec2 q = vec2(abs(dot(d, dir) - e + len * 0.5), abs(d.x * dir.y - d.y * dir.x));
+    float rr = w * 0.45;
+    vec2 k = q - vec2(len * 0.5, w * 0.5) + rr;
+    return cov(length(max(k, 0.0)) + min(max(k.x, k.y), 0.0) - rr);
+}
+vec4 scale(vec2 p, vec2 h, vec4 A, vec4 T, vec4 M, vec4 c) {
+    if (A.z < 0.5) return c;
+    vec2 d = p - h;
+    float dist = length(d / 64.0) * 64.0;
+    if (dist < 4.0) return c;
+    float rel = atan(d.x, -d.y) - (A.x + A.y * 0.5);
+    rel -= 2.0 * PI * floor((rel + PI) / (2.0 * PI));
+    float t = rel / A.y + 0.5;
+    float sP = rimAt(h, d / dist);
+    // the red band: from M.x to just short of the last tick; it hides the minor ticks, the majors stay on it
+    float redA = 0.0;
+    if (M.x < 1.5) {
+        float span = abs(A.y) * sP;
+        float a = clamp((t - M.x) * span + 0.5, 0.0, 1.0) * clamp((1.0 - t) * span - T.z * 0.5 - 3.0, 0.0, 1.0);
+        a *= clamp(sP - 1.0 - dist + 0.5, 0.0, 1.0) * clamp(dist - (sP - T.x) + 0.5, 0.0, 1.0);
+        redA = a;
+        c = over(vec4(u_red, a), c);
+    }
+    float k = floor(t * A.z + 0.5);
+    if (k >= 0.0 && k <= A.z) {
+        float a = A.x + k / A.z * A.y;
+        vec2 dir = vec2(sin(a), -cos(a));
+        float e = rimAt(h, dir);
+        float major = step(mod(k + 0.5, A.w), 1.0);
+        c = over(vec4(TICK, tick(d, dir, e - (1.0 - major) * M.w, mix(T.y, T.x, major), mix(T.w, T.z, major)) * max(major, 1.0 - redA)), c);
+    }
+    // the end marks, a tick's width beside the first and the last tick, outside the scale
+    if (M.y + M.z > 0.5) {
+        float side = t < 0.5 ? -1.0 : 1.0;
+        float a = A.x + (side > 0.0 ? A.y : 0.0) + side * sign(A.y) * (T.z + 1.5) / sP;
+        vec2 dir = vec2(sin(a), -cos(a));
+        float on = side < 0.0 ? M.y : M.z;
+        c = over(vec4(side < 0.0 ? BLUE : u_red, on * tick(d, dir, rimAt(h, dir), T.x, T.z)), c);
+    }
+    return c;
+}
+// a needle: a bar from the hub out to len (narrowing from u_nw.x to u_nw.y) and back to tail, round-ended; its shadow
+vec4 needle(vec2 p, vec2 h, vec4 N, vec4 c) {
+    if (N.z <= 0.0) return c;
+    vec2 d = p - h, dir = N.xy;
+    for (int s = 0; s < 2; s++) {
+        vec2 q = s == 0 ? d - vec2(u_nw.w, u_nw.w * 1.4) : d;
+        float al = dot(q, dir), pe = q.x * dir.y - q.y * dir.x;
+        float ac = clamp(al, -N.w, N.z);
+        float w = mix(u_nw.x, u_nw.y, clamp(ac / N.z, 0.0, 1.0)) * 0.5;
+        float sd = length(vec2(al - ac, pe) / 64.0) * 64.0 - w;
+        if (s == 0) c = over(vec4(0.0, 0.0, 0.0, 0.5 * clamp(1.0 - sd / 5.0, 0.0, 1.0)), c);
+        else c = over(vec4(mix(vec3(0.97, 0.965, 0.975), vec3(0.7, 0.69, 0.72), clamp(pe / w * 0.5 + 0.5, 0.0, 1.0) * 0.55), cov(sd)), c);
+    }
+    return c;
+}
+// a hub: a dark disc with a soft highlight to the upper left, a darker rim and a shadow under it
+vec4 hub(vec2 p, vec2 h, vec4 c) {
+    vec2 d = p - h;
+    float r = length(d), R = u_nw.z;
+    c = over(vec4(0.0, 0.0, 0.0, 0.6 * clamp(1.0 - (length(d - vec2(1.5, 3.0)) - R) / 6.0, 0.0, 1.0)), c);
+    float l = clamp(length(d + R * vec2(0.35, 0.45)) / (R * 1.5), 0.0, 1.0);
+    vec3 col = mix(vec3(0.58, 0.56, 0.6), vec3(0.22, 0.21, 0.24), l);
+    col = mix(col, vec3(0.1, 0.09, 0.11), smoothstep(R - 2.5, R - 0.5, r));
+    return over(vec4(col, cov(r - R)), c);
+}
+
+void main() {
+    vec2 p = v_uv * u_size, d = p - u_c.xy;
+    float r = length(d / 64.0) * 64.0, R = u_c.z;
+    vec4 c = vec4(0.0);
+    if (u_part > 1.5) {
+        // the fuel arc along the bottom: a thin grey line, round dots at its ends, the level in green and thicker
+        if (u_fuel.w >= 0.0 && abs(r - u_fuel.x) < 6.0) {
+            float rel = atan(d.x, -d.y) - (u_fuel.y + u_fuel.z * 0.5);
+            rel -= 2.0 * PI * floor((rel + PI) / (2.0 * PI));
+            float t = rel / u_fuel.z + 0.5, px = abs(u_fuel.z) * u_fuel.x;
+            float inArc = clamp(t * px + 0.5, 0.0, 1.0) * clamp((1.0 - t) * px + 0.5, 0.0, 1.0);
+            c = over(vec4(vec3(0.78, 0.76, 0.8), inArc * cov(abs(r - u_fuel.x) - 1.1)), c);
+            float lit = clamp(t * px + 0.5, 0.0, 1.0) * clamp((u_fuel.w - t) * px + 0.5, 0.0, 1.0);
+            c = over(vec4(GREEN, lit * cov(abs(r - u_fuel.x) - 2.4)), c);
+            float e = min(abs(t), abs(1.0 - t)) * px;
+            c = over(vec4(vec3(0.92), cov(length(vec2(e, r - u_fuel.x)) - 2.6) * step(-0.02, t) * step(t, 1.02)), c);
+        }
+        c = needle(p, u_hubs.zw, u_n2, c);
+        c = needle(p, u_hubs.xy, u_n1, c);
+        if (u_n2.z > 0.0) c = hub(p, u_hubs.zw, c);
+        c = hub(p, u_hubs.xy, c);
+        gl_FragColor = c;
+        return;
+    }
+    // the face: lit from the lower left, falling off to near black at the rim
+    vec2 L = vec2(-0.45, 0.89);
+    float g = clamp(0.5 + 0.6 * dot(d / R, L), 0.0, 1.0);
+    vec3 face = mix(u_dark, u_lite, g) * (1.0 - 0.55 * smoothstep(0.45, 0.95, r / R));
+    if (u_groove.w > 0.0) {
+        float band = smoothstep(u_groove.x * R - 4.0, u_groove.x * R + 4.0, r) * (1.0 - smoothstep(u_groove.y * R - 4.0, u_groove.y * R + 4.0, r));
+        float line = 1.0 - smoothstep(0.0, 1.2, abs(fract(r / u_groove.z) - 0.5) * u_groove.z);
+        face *= 1.0 - u_groove.w * band * line;
+    }
+    float inner = R - u_bez.x;
+    c = vec4(0.0, 0.0, 0.0, cov(r - R - u_bez.y));                       // the black ring over the dial behind
+    c = over(vec4(face, cov(r - inner)), c);
+    // the bezel: a grey band, a bright line in it, a little brighter towards the top
+    float f = clamp((r - inner) / u_bez.x, 0.0, 1.0);
+    float lit = 0.75 + 0.25 * clamp(-d.y / R, -1.0, 1.0);
+    vec3 bz = mix(u_bz2, u_bz1 * lit, exp(-pow((f - u_bez.w) * 4.5, 2.0)));
+    c = over(vec4(bz, cov(abs(r - inner - u_bez.x * 0.5) - u_bez.x * 0.5)), c);
+    c = scale(p, u_hubs.xy, u_a1, u_t1, u_m1, c);
+    c = scale(p, u_hubs.zw, u_a2, u_t2, u_m2, c);
+    // the notch: the slope from (x, y) up to the corner (z, w), then level to the right; a round corner
+    if (u_cut.z != 0.0) {
+        vec2 e = normalize(u_cut.zw - u_cut.xy);
+        vec2 q = vec2(d.y - u_cut.w, dot(d - u_cut.xy, vec2(-e.y, e.x)));
+        float in_ = 6.0 - length(max(vec2(6.0) - q, 0.0));
+        c = over(vec4(u_bz2 * 1.6, cov(abs(in_ + 2.5) - 1.5) * step(r, R)), c);
+        c.a *= cov(in_);
+    }
+    gl_FragColor = c;
+}
+`;
+
+module.exports = { rdial: RDIAL, bgauge: BGAUGE, nline: NLINE, hframe: HFRAME, scarc: SCARC, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, dial: DIAL, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO };

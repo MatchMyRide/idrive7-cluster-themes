@@ -106,6 +106,20 @@ CLUSTER_FONTS = [
     # Cruise: calm, light numbers
     ('c_speed', 'BarlowSemiCondensed-Medium.ttf', 150, DIGITS + '-'),
     ('c_val', 'BarlowSemiCondensed-Medium.ttf', 62, DIGITS + '.:-+°'),
+    # Five: Michroma (SIL OFL) narrowed and made heavier for the dials' figures, Barlow for the small grey print,
+    # Outfit Black for the model badge in the rev counter
+    ('p_tach', 'Michroma-Regular.ttf', 41, DIGITS, 2, None, None, '', 0, 0, 0.82),
+    ('p_big', 'Michroma-Regular.ttf', 22, DIGITS + '.', 1, None, None, '', 0, 0, 0.82),
+    ('p_mid', 'Michroma-Regular.ttf', 20, DIGITS + '.', 1, None, None, '', 0, 0, 0.82),
+    ('p_small', 'Michroma-Regular.ttf', 11, DIGITS + '.', 1, None, None, '', 0, 0, 0.82),
+    ('p_speed', 'Michroma-Regular.ttf', 70, DIGITS + '-', 2, None, None, '', 0, 0, 0.8),
+    ('p_val', 'Michroma-Regular.ttf', 29, DIGITS + '-', 1, None, None, '', 0, 0, 0.82),
+    ('p_info', 'Michroma-Regular.ttf', 18, DIGITS + ':+-. ' + LOWER + UPPER + '°', 1, None, None, '', 0, 0, 0.82),
+    ('p_unit', 'Barlow-Medium.ttf', 18, LOWER + UPPER + DIGITS + '/°.:+- '),
+    ('p_info2', 'Michroma-Regular.ttf', 25, DIGITS + ':+-. ' + LOWER + UPPER, 1, None, None, '', 0, 0, 0.82),
+    ('p_infoU', 'BarlowSemiCondensed-SemiBold.ttf', 21, '°CF'),   # the status line's unit: Michroma's degree sign sits low
+    ('p_tiny', 'Barlow-Medium.ttf', 14, LOWER + UPPER + DIGITS + '/°.:+- '),
+    ('p_badge', 'Outfit[wght].ttf', 29, UPPER + LOWER + DIGITS + ' -', 0, 'Black'),
     # Ribbon: Outfit (SIL OFL), thin and calm: the huge speed, the side readouts, small spaced labels
     ('b_speed', 'Outfit[wght].ttf', 250, DIGITS + '-', 0, 'ExtraLight'),
     ('b_val', 'Outfit[wght].ttf', 44, DIGITS + '.:-+°% ' + LOWER + UPPER, 0, 'Light'),
@@ -119,14 +133,15 @@ PAD = 2
 ATLAS_W = 1024
 
 
-def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck='', slant=0.0, outline=0):
+def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck='', slant=0.0, outline=0, squeeze=1.0):
     """stroke: px of extra weight round every glyph (Michroma has one weight). weight: a named instance of a
     variable font (Orbitron: Regular .. Black), for the M theme's squared BMW-style gear, speed and numbers.
     subs: {char: glyph drawn for it} (Orbitron's zero is slashed; the M8's is plain, so its O stands in).
     tuck: characters added to a font after layouts were built on its cell height (° on value / y_val, Nov 7 2026):
     they don't count towards the cell, and one that rises above it is drawn lower so its top meets the cell's.
     slant: x per y px of shear (italic, top to the right; Supercar). outline: px; the glyph is drawn hollow, a ring of
-    that width round the shape (Supercar's outlined gear and numbers)."""
+    that width round the shape (Supercar's outlined gear and numbers). squeeze: the glyphs and their advances narrowed
+    to that share of their width (Five: Michroma's wide figures drawn as a sports car's squarer ones)."""
     font = ImageFont.truetype(os.path.join(SRC, file), size)
     if weight: font.set_variation_by_name(weight)
     subs = subs or {}
@@ -144,7 +159,7 @@ def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''
     for c in chars:
         adv = font.getlength(glyph(c)) + (2 * stroke if c != ' ' else 0)
         if c == ' ':
-            cells.append((c, None, 0, round(adv if adv else size * 0.25)))
+            cells.append((c, None, 0, round((adv if adv else size * 0.25) * squeeze)))
             continue
         l, _, r, _ = boxes[c]
         lean = int(round(height * slant)) + (1 if slant else 0)
@@ -158,8 +173,10 @@ def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''
             img = ImageChops.subtract(img, inner)
         if slant:
             img = img.transform((w, height), Image.AFFINE, (1, slant, -slant * height, 0, 1, 0), resample=Image.BICUBIC)
+        if squeeze != 1.0:
+            img = img.resize((max(1, round(w * squeeze)), height), Image.LANCZOS)
         shift = (tab - adv) / 2 if c in DIGITS else 0
-        cells.append((c, img, round(l - PAD + shift), round(tab if c in DIGITS else adv)))
+        cells.append((c, img, round((l - PAD + shift) * squeeze), round((tab if c in DIGITS else adv) * squeeze)))
 
     # simple row packing
     x = y = 0
@@ -183,7 +200,7 @@ def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''
         glyphs[c] = {'x': gx, 'y': gy, 'w': img.width, 'h': img.height, 'ox': ox, 'advance': adv}
     meta = {'source': file, 'size': size, 'cellHeight': height, 'baseline': PAD - top, 'glyphs': glyphs, 'lean': int(round(height * slant)),
             'width': ATLAS_W, 'height': atlas_h, 'alpha': base64.b64encode(atlas.tobytes()).decode('ascii')}
-    with open(os.path.join(out, name + '.json'), 'w') as f:
+    with open(os.path.join(out, name + '.json'), 'w', encoding='utf-8') as f:   # UTF-8 everywhere (Windows' default wrote the degree sign broken)
         json.dump(meta, f, separators=(',', ':'), ensure_ascii=False)
     print('%-6s %3dpx  cell height %3d  atlas %dx%d  %d glyphs' % (name, size, height, ATLAS_W, atlas_h, len(glyphs)))
 

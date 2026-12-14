@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Unreleased
+
+- **Cluster Themes 0.36.0:** a new theme, **Five**: five overlapping round dials after a sports car's cluster (boost, speed, a big rev counter with the M emblem, the speed in figures, range and fuel arc, oil pressure over oil temperature, coolant), drawn by a new dial shader whose face is drawn once and whose needles are a light layer of their own. Oil pressure from the engine unit (read-only, unverified on a car). The degree sign of Supercar's small labels was broken in the font and is back. Not yet tested on a car.
+
 ## Nov 14 2026
 
 - **Cluster Themes 0.17.4, HUD Widgets 0.14.2:** M cars now switch with the drive mode (issue #8). The apps read the mode M Setup shows, so Efficient uses your In Comfort pick and Sport and Sport+ use In Sport. Thanks to the reporter of issue #8 for pointing to the signal, found by the idv7lol project and tested there on an X4 M Competition. On other cars nothing changes. The drive mode check on the Settings tab now shows that signal. **Leave BMW's bottom strip clear is gone:** since 0.17.0 every theme already ends above BMW's strip, and the setting only squeezed the theme further up, which uncovered the bottoms of BMW's own gauges. If you had it on, the theme goes back to its normal size. Not yet tested on a car.

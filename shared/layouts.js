@@ -44,6 +44,7 @@ const TYPES = {
     hframe: [],
     nline: ['points'],
     bgauge: ['center', 'r'],
+    rdial: ['c', 'R', 'scales'],
     ribbon: ['curve', 'span'],
     deco: [],
     nav: [],

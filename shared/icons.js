@@ -4,7 +4,8 @@
  * Each icon is a distance function in a 0..1 box; coverage is anti-aliased over one pixel.
  *   gauge (engine), shock (chassis), wheel (steering), cog (gearbox), stack (the gear's shift program
  *   lines), therm (coolant), oilcan (oil), fuel (pump), tyre (a wheel seen from the side: ring, hub, tread notches),
- *   engine (the engine-block pictogram), drivetrain (two axles and the shaft from above), exhaust (twin tailpipes over the bumper line, BMW's flap symbol).
+ *   engine (the engine-block pictogram), drivetrain (two axles and the shaft from above), exhaust (twin tailpipes over the bumper line, BMW's flap symbol),
+ *   turbo (the charger: housing, outlet, compressor wheel), coolant (a thermometer standing in waves).
  */
 function seg(px, py, ax, ay, bx, by) {
     const pax = px - ax, pay = py - ay, bax = bx - ax, bay = by - ay;
@@ -58,6 +59,22 @@ const ICONS = {
     // avg: the average sign (a circle struck through), for fonts without one
     avg: (x, y) => Math.min(ring(x, y, 0.5, 0.5, 0.3) - 0.075, seg(x, y, 0.16, 0.86, 0.84, 0.14) - 0.07),
     oilcan: (x, y) => Math.min(seg(x, y, 0.2, 0.62, 0.6, 0.62) - 0.12, seg(x, y, 0.6, 0.58, 0.9, 0.44) - 0.04, disc(x, y, 0.92, 0.66, 0.05), seg(x, y, 0.3, 0.46, 0.3, 0.34) - 0.035, seg(x, y, 0.22, 0.34, 0.38, 0.34) - 0.04),
+    // turbo: the charger's housing, its outlet off the top to the right, the compressor wheel's six curved blades inside
+    turbo: (x, y) => {
+        let d = Math.min(ring(x, y, 0.45, 0.56, 0.34) - 0.05, seg(x, y, 0.45, 0.22, 0.88, 0.22) - 0.05,
+            seg(x, y, 0.88, 0.22, 0.88, 0.4) - 0.05, disc(x, y, 0.45, 0.56, 0.06));
+        for (let i = 0; i < 6; i++) {
+            const a = i * Math.PI / 3;
+            d = Math.min(d, seg(x, y, 0.45 + 0.09 * Math.sin(a), 0.56 - 0.09 * Math.cos(a), 0.45 + 0.24 * Math.sin(a + 0.6), 0.56 - 0.24 * Math.cos(a + 0.6)) - 0.035);
+        }
+        return d;
+    },
+    // coolant: the thermometer standing in two waves
+    coolant: (x, y) => {
+        const wave = (y0) => (x > 0.08 && x < 0.92 ? Math.abs(y - (y0 + 0.035 * Math.sin((x - 0.08) * Math.PI * 5))) - 0.035 : 1);
+        return Math.min(seg(x, y, 0.5, 0.08, 0.5, 0.5) - 0.05, disc(x, y, 0.5, 0.56, 0.09), seg(x, y, 0.6, 0.18, 0.74, 0.18) - 0.03,
+            seg(x, y, 0.6, 0.32, 0.74, 0.32) - 0.03, wave(0.76), wave(0.9));
+    },
 };
 
 function paintIcon(name, w, h, color) {

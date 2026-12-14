@@ -105,6 +105,17 @@
  *             (8000) with the red band from the redline (_redMarks) and the ring in the shift red at the shift point;
  *             "start" / "sweep" degrees (225 / 270), "minor" ticks per step (4), "ringW" px (14), roles "ring" (line)
  *             fading to "ring2" (dim), "tick" (fg), "needle" (hot), "face" (bg). The numbers are text widgets.
+ *             "speedScale" { metric: [max, ticks], us: [max, ticks] } gives a speed dial its own scale (labels
+ *             {{dial:speed:<i>:<mMax>:<mTicks>:<uMax>:<uTicks>}}); a signal dial reads "min".."max" (min 0).
+ *   rdial     effect layer (shaders.js rdial), Five's round dials after a sports car's: "part" 1 the still face (bezel,
+ *             ticks, red band, end marks, grooves; set once, never redrawn), "part" 2 what moves (needles, hubs, the fuel
+ *             arc). "c" [x, y] the centre (target px), "R" the bezel's outer radius, "bezel" [width, black ring outside,
+ *             bright line 0..1], "rim" the radius the ticks end at, "cut" [x, y, x2, y2] a notch (px from c), "groove"
+ *             [from, to (x R), every px, strength]. "scales" (1 or 2): { hub [x, y], from / to (degrees clockwise from 12),
+ *             steps, per (steps per major), major [len, w], minor [len, w, inset], red ("redline" or 0..1), marks [blue,
+ *             red], measure speed | rpm, else signal, min, max, speedScale { metric, us } (max), len, tail (needle px) }.
+ *             "needle" { w [at the hub, at the tip], hub (radius), shadow (px) }, "fuel" { r, from, to } the fuel arc.
+ *             Roles faceLite / faceDark (the face), bezel / bezel2, dialRed. The numbers are text widgets.
  *   meter     effect layer (shaders.js meter): a segmented bar, "signal" between "min" and "max" (raw units: km/h, C,
  *             bar, rpm), "segments" (20), "gap" px (4), "vertical": true fills upward; "colors" [3 roles] lit below
  *             "at"[0] / up to "at"[1] / past it (fractions of the bar), "trackColor" (track); "peak": ms (true = 3 s)
@@ -213,7 +224,7 @@
  *
  * Text tokens: {{speed}} {{u:speed}} {{oil}} {{coolant}} {{boost}} {{u:boost}} {{rpm}}
  * {{gear}} (P / R / N, D3 / S3 / M3 by the shifter programme, or just 3 when the selector position is unknown), {{gearnum}} (3, or P / R / N)
- * {{spd:<i>}} (speed scale label i of SPEED_SCALE: 0..200 mph, 0..320 km/h) {{range}} {{u:distLc}} (mi, km) {{u:dist}} (MI, KM) {{ambient}} (outside, signed: +75) {{u:speedLc}} (mph, km/h) {{ampmLc}} (am, pm) {{torque}} {{u:torque}} (lb-ft, Nm) {{torquePct}} {{powerPct}} (% of config.engine's peak) {{boostHi}} {{boostMid}}
+ * {{spd:<i>}} (speed scale label i of SPEED_SCALE: 0..200 mph, 0..320 km/h) {{range}} {{u:distLc}} (mi, km) {{u:dist}} (MI, KM) {{ambient}} (outside, signed: +75) {{outside}} (the same unsigned: 75) {{u:speedLc}} (mph, km/h) {{ampmLc}} (am, pm) {{torque}} {{u:torque}} (lb-ft, Nm) {{torquePct}} {{powerPct}} (% of config.engine's peak) {{boostHi}} {{boostMid}}
  * (gauge labels for 1.4 / 0.7 bar in the display unit) {{stage}} (P R N, D / S / M by the shifter programme) {{gearInD}} (gear number while in D) {{mode}} (COMFORT, SPORT, SPORT PLUS, SPORT INDIVIDUAL, ECO PRO, ...)
  * {{temp:<deg C>}} (that temperature in the display unit, °F rounded to 10, for gauge labels) {{setup:engine|chassis|steering|gearbox}} (what that part is set to in the drive mode now)
  * {{time}} {{ampm}} {{u:temp}} (°F / °C) {{gLat}} {{gLong}} (g, 2 decimals) {{gSide}} ("0.42 L", "0.42 R")
@@ -497,6 +508,7 @@ class HudApp {
         this.boostFes = null; this.boostFesAt = 0;    // bar, from the sport display signal
         this.boostDme = null; this.boostDmeAt = 0;    // bar, from the engine unit (fallback)
         this.needsBoost = false;         // a shown widget uses boost (the engine unit is only asked then)
+        this.oilPDme = null; this.oilPDmeAt = 0; this.needsOilP = false;   // bar over the outside air, oil pressure from the engine unit (config.dme.oilPress)
         this.intakeDme = null; this.intakeDmeAt = 0;  // C, intake air from the engine unit (config.dme.intake)
         this.needsIntake = false;        // a shown widget uses the intake temperature
         this.hvSoc = null; this.hvSocAt = 0;  // %, a plug-in hybrid's battery charge (HV_SOC)
@@ -614,6 +626,7 @@ class HudApp {
         const j = JSON.stringify(shown) + ' ' + ids.join(' ');
         this.needsBoost = /boost/.test(j);
         this.needsIntake = /intake/.test(j);
+        this.needsOilP = /oilPress/.test(j);
         this.needsHv = /hvSoc/.test(j);
         this.needsGearOil = /gearOil/.test(j);
         this.needsFlap = /flap/.test(j);
@@ -921,8 +934,9 @@ class HudApp {
         const dme = this.config.dme;
         const hasBoost = !!(dme && Array.isArray(dme.boost) && dme.boost.length);
         const hasIntake = !!(dme && Array.isArray(dme.intake) && dme.intake.length);
+        const hasOilP = !!(dme && Array.isArray(dme.oilPress) && dme.oilPress.length);
         let rd = null, busy = false, baro = 101.3, baroAt = 0, intakeAsk = 0, hvAsk = 0, hvMiss = 0, fuelAsk = 0, fuelMiss = 0, gearAsk = 0, gearMiss = 0,
-            flapAsk = 0, flapMiss = 0, lmvAsk = 0, lmvMiss = 0;
+            flapAsk = 0, flapMiss = 0, lmvAsk = 0, lmvMiss = 0, oilPAsk = 0;
         try {
             // the kit's read-only link: anything but a read (22 / OBD 01) is refused before it leaves the head unit.
             // silentAfter Infinity: never skip a unit that stopped answering; the retry timers below pace that.
@@ -941,7 +955,8 @@ class HudApp {
             const wantGear = this.needsGearOil && now - gearAsk >= (gearMiss >= 3 ? GEAR_RETRY_MS : GEAR_EVERY_MS);
             const wantFlap = this.needsFlap && now - flapAsk >= (flapMiss >= 3 ? FLAP_RETRY_MS : FLAP_EVERY_MS);
             const wantLmv = this.needsDrive && now - lmvAsk >= (lmvMiss >= 3 ? LMV_RETRY_MS : LMV_EVERY_MS);
-            if (busy || this.car.data().demo || (!wantBoost && !wantIntake && !wantHv && !wantFuel && !wantGear && !wantFlap && !wantLmv)) return;
+            const wantOilP = hasOilP && this.needsOilP && now - oilPAsk >= 800;     // a gauge's needle: about once a second
+            if (busy || this.car.data().demo || (!wantBoost && !wantIntake && !wantHv && !wantFuel && !wantGear && !wantFlap && !wantLmv && !wantOilP)) return;
             busy = true;
             (async () => {
                 if (wantFuel) {
@@ -1003,6 +1018,16 @@ class HudApp {
                     intakeAsk = now;
                     const t = await rd.value('intake', dme.intake);
                     if (isNum(t)) { this.intakeDme = t; this.intakeDmeAt = Date.now(); }
+                }
+                if (wantOilP) {
+                    oilPAsk = now;
+                    if (now - baroAt > 60000 && Array.isArray(dme.baro)) {
+                        baroAt = now;
+                        const b = await rd.value('baro', dme.baro);
+                        if (isNum(b)) baro = b;
+                    }
+                    const o = await rd.value('oilPress', dme.oilPress);       // absolute kPa
+                    if (isNum(o)) { this.oilPDme = Math.max(0, (o - baro) / 100); this.oilPDmeAt = Date.now(); }
                 }
                 if (!wantBoost) return;
                 if (now - baroAt > 60000 && Array.isArray(dme.baro)) {
@@ -1536,9 +1561,12 @@ class HudApp {
 
     /** A dial's scale: { max, ticks } in display units (speed: DIAL_SPEED by the units setting; rpm: "max", 8000). */
     _dialScale(w) {
-        if (w.measure === 'speed') return DIAL_SPEED[this.setting('units') === 'us' ? 'us' : 'metric'];
+        if (w.measure === 'speed') {
+            const u = this.setting('units') === 'us' ? 'us' : 'metric', own = w.speedScale && w.speedScale[u];
+            return own ? { max: own[0], ticks: own[1] } : DIAL_SPEED[u];
+        }
         if (w.measure === 'rpm') { const max = w.max || 8000; return { max, ticks: max / 1000 }; }
-        return { max: w.max || 1, ticks: w.ticks || 8 };
+        return { min: w.min || 0, max: w.max || 1, ticks: w.ticks || 8 };
     }
 
     /** Peak hold for a gauge: the highest value of the last `hold` ms (true: 3 s), as 0..1. */
@@ -1633,6 +1661,11 @@ class HudApp {
             const g = this.car.data()[name];
             return isNum(g) && Math.abs(g) <= G_BAD ? g : null;
         }
+        if (name === 'oilPress') {     // bar over the outside air; on the demo drive it follows the rpm as a pump would
+            if (isNum(this.oilPDme) && Date.now() - this.oilPDmeAt < 5000) return this.oilPDme;
+            const d = this.car.data();
+            return d.demo ? Math.min(5.2, 1.3 + (isNum(this.rpmF) ? this.rpmF : 800) / 1900) : null;
+        }
         if (name === 'intake') {
             if (isNum(this.intakeDme) && Date.now() - this.intakeDmeAt < 10000) return this.intakeDme;
             return this.car.data().demo ? 31 : null;
@@ -1712,8 +1745,10 @@ class HudApp {
         if (tok.indexOf('tyreP:') === 0) { const v = this._tyre('p', tok.slice(6)); return isNum(v) ? (us ? fix(v * 14.5038, 0) : fix(v, 1)) : '--'; }
         if (tok.indexOf('tyreT:') === 0) { const v = this._tyre('t', tok.slice(6)); return isNum(v) ? String(Math.round(us ? v * 9 / 5 + 32 : v)) : '--'; }
         if (tok.indexOf('dial:speed:') === 0) {     // a speed dial's label i ({{dial:speed:<i>}}): DIAL_SPEED's steps
-            const D = DIAL_SPEED[us ? 'us' : 'metric'];
-            return String(Math.round(D.max / D.ticks * Number(tok.slice(11))));
+            // optional own scale after the index: :<mMax>:<mTicks>:<uMax>:<uTicks> (a dial's "speedScale")
+            const f = tok.slice(11).split(':').map(Number), o = us ? 3 : 1;
+            const D = f.length >= 5 ? { max: f[o], ticks: f[o + 1] } : DIAL_SPEED[us ? 'us' : 'metric'];
+            return String(Math.round(D.max / D.ticks * f[0]));
         }
         switch (tok) {
             case 'u:pressure': return us ? 'psi' : 'bar';
@@ -1757,11 +1792,11 @@ class HudApp {
             case 'u:dist': return us ? 'MI' : 'KM';
             case 'avgSpeed': { const v = this._avgSpeed(); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
             case 'range': { const v = this._raw('range'); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
-            case 'ambient': {
+            case 'ambient': case 'outside': {     // outside: no plus sign (27, -3), as a dashboard's status line
                 const v = this._raw('ambient');
                 if (!isNum(v)) return '--';
                 const n = Math.round(us ? v * 9 / 5 + 32 : v);
-                return (n > 0 ? '+' : '') + n;
+                return (n > 0 && tok === 'ambient' ? '+' : '') + n;
             }
             case 'u:torque': return us ? 'lb-ft' : 'Nm';
             case 'drivetrain': {     // AWD / RWD: the transfer case's state, else whether the split moves
@@ -1958,7 +1993,7 @@ class HudApp {
         this.mapShown = this.setting('mapUp');
         if (name === 'off') {
             this._wazeWant();
-            this.problem = null; this.layoutTheme = null; this.needsBoost = false; this.needsIntake = false; this.needsHv = false; this.needsFuel = false; this.needsGearOil = false;
+            this.problem = null; this.layoutTheme = null; this.needsBoost = false; this.needsIntake = false; this.needsOilP = false; this.needsHv = false; this.needsFuel = false; this.needsGearOil = false;
             this.log.info('off: nothing drawn, BMW\'s own ' + (this.target === 'panel' ? 'cluster' : 'HUD') + ' shows');
             return;
         }
@@ -2414,6 +2449,37 @@ class HudApp {
             const hx = w.hex;
             c.uniform(ref, 'u_hex', hx ? [hx.edge, hx.middle, hx.at[0] - w.x, hx.at[1] - w.y] : [0, 0, 0, 0]);
             c.uniform(ref, 'u_hexClear', hx && hx.clear ? [hx.clear[0] - w.x, hx.clear[1] - w.y, hx.clear[2]] : [0, 0, 0]);   // "clear": [x, y, r] target px, kept dark
+        } else if (w.type === 'rdial') {      // Five's round dials (shaders.js rdial): part 1 the still face, part 2 the needles
+            const L = (pt) => [pt[0] - w.x, pt[1] - w.y], S = w.scales || [], deg = Math.PI / 180;
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_part', [w.part === 2 ? 2 : 1]);
+            c.uniform(ref, 'u_c', L(w.c).concat([w.R]));
+            const bz = w.bezel || [6, 4, 0.5];
+            c.uniform(ref, 'u_bez', [bz[0], bz[1], w.rim || w.R * 0.93, bz[2]]);
+            const h1 = L((S[0] && S[0].hub) || w.c), h2 = S[1] ? L(S[1].hub || w.c) : h1;
+            c.uniform(ref, 'u_hubs', h1.concat(h2));
+            [1, 2].forEach((n) => {
+                const sc = S[n - 1];
+                if (!sc) { c.uniform(ref, 'u_a' + n, [0, 1, 0, 1]); c.uniform(ref, 'u_t' + n, [0, 0, 0, 0]); c.uniform(ref, 'u_m' + n, [2, 0, 0, 0]); return; }
+                const mn = sc.min || 0, mx = sc.max || 8000;
+                const red = sc.red === 'redline' ? Math.min(1, (this.setting('redline') - mn) / (mx - mn)) : isNum(sc.red) ? sc.red : 2;
+                const mi = sc.minor || [0, 0, 0], ma = sc.major || [0, 0];
+                c.uniform(ref, 'u_a' + n, [sc.from * deg, (sc.to - sc.from) * deg, sc.steps, sc.per || 1]);
+                c.uniform(ref, 'u_t' + n, [ma[0], mi[0], ma[1], mi[1]]);
+                c.uniform(ref, 'u_m' + n, [red, sc.marks && sc.marks[0] ? 1 : 0, sc.marks && sc.marks[1] ? 1 : 0, mi[2] || 0]);
+            });
+            c.uniform(ref, 'u_cut', w.cut || [0, 0, 0, 0]);
+            c.uniform(ref, 'u_groove', w.groove || [0, 0, 1, 0]);
+            c.uniform(ref, 'u_lite', rgb(color(t, 'faceLite')));
+            c.uniform(ref, 'u_dark', rgb(color(t, 'faceDark')));
+            c.uniform(ref, 'u_bz1', rgb(color(t, 'bezel')));
+            c.uniform(ref, 'u_bz2', rgb(color(t, 'bezel2')));
+            c.uniform(ref, 'u_red', rgb(color(t, 'dialRed')));
+            const nd = w.needle || {}, nw = nd.w || [8, 5];
+            c.uniform(ref, 'u_nw', [nw[0], nw[1], nd.hub || 12, isNum(nd.shadow) ? nd.shadow : 2]);
+            c.uniform(ref, 'u_n1', [0, 1, 0, 0]);
+            c.uniform(ref, 'u_n2', [0, 1, 0, 0]);
+            c.uniform(ref, 'u_fuel', w.fuel ? [w.fuel.r, w.fuel.from * deg, (w.fuel.to - w.fuel.from) * deg, -1] : [0, 0, 1, -1]);
         } else if (w.type === 'bgauge') {     // Hyper's round gauges (shaders.js bgauge): "measure" rpm, else "signal" between "min" and "max"
             const rpm = w.measure === 'rpm', max = rpm ? this._barMax(w) : w.max;
             c.uniform(ref, 'u_size', [w.w, w.h]);
@@ -2730,6 +2796,30 @@ class HudApp {
             x.last = key;
             x.c.uniform(x.ref, 'u_value', [q]);
             x.c.uniform(x.ref, 'u_flash', [this.flash ? 1 : 0]);
+        } else if (w.type === 'rdial') {
+            if (w.part !== 2) return;          // the face: set once
+            const S = w.scales || [], us = this.setting('units') === 'us', deg = Math.PI / 180;
+            const vals = S.map((sc) => {
+                let raw, mx = isNum(sc.max) ? sc.max : 1;
+                const mn = sc.min || 0;
+                if (sc.measure === 'speed') {
+                    raw = this._raw('speed');
+                    if (isNum(raw) && us) raw *= 0.621371;
+                    if (sc.speedScale && sc.speedScale[us ? 'us' : 'metric']) mx = sc.speedScale[us ? 'us' : 'metric'];
+                } else raw = this._raw(sc.measure === 'rpm' ? 'rpm' : sc.signal);
+                const v = isNum(raw) && mx !== mn ? Math.min(1, Math.max(0, (raw - mn) / (mx - mn))) : 0;
+                return Math.round(v * 1000) / 1000;
+            });
+            const fr = w.fuel ? this._raw('fuel') : null;
+            const fuel = w.fuel ? (isNum(fr) ? Math.round(Math.min(1, Math.max(0, fr)) * 100) / 100 : 0) : -1;
+            const key = vals.join('|') + '|' + fuel;
+            if (!force && key === x.last) return;
+            x.last = key;
+            vals.forEach((v, i) => {
+                const sc = S[i], a = (sc.from + v * (sc.to - sc.from)) * deg;
+                x.c.uniform(x.ref, 'u_n' + (i + 1), [Math.sin(a), -Math.cos(a), sc.len || 0, sc.tail || 0]);
+            });
+            if (w.fuel) x.c.uniform(x.ref, 'u_fuel', [w.fuel.r, w.fuel.from * deg, (w.fuel.to - w.fuel.from) * deg, fuel]);
         } else if (w.type === 'bgauge') {
             if (w.part === 1) return;          // the still half: set once
             const rpm = w.measure === 'rpm', raw = this._raw(rpm ? 'rpm' : w.signal), max = rpm ? this._barMax(w) : w.max, min = rpm ? 0 : w.min;
@@ -2774,7 +2864,8 @@ class HudApp {
             const D = this._dialScale(w), us = this.setting('units') === 'us';
             let raw = this._raw(w.measure === 'rpm' ? 'rpm' : w.measure === 'speed' ? 'speed' : w.signal);
             if (w.measure === 'speed' && isNum(raw) && us) raw *= 0.621371;
-            const v = isNum(raw) ? Math.min(1, Math.max(0, raw / D.max)) : 0;
+            const lo = D.min || 0;
+            const v = isNum(raw) ? Math.min(1, Math.max(0, (raw - lo) / (D.max - lo))) : 0;
             const q = Math.round(v * 1000) / 1000;
             const hot = w.measure === 'rpm' && this._shift().now ? 1 : 0;
             const key = q + '|' + hot;
