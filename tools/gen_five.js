@@ -190,7 +190,10 @@ const MAP = {};
     text('navf_head', 'NAVIGATION', 'p_tiny', vx, 292, 'dim', 5, 3, { toggle: 'navUp' });
     text('navf_dest', '{{navDest}}', 'p_val', vx + 20, 460, 'fg', 5, 3, { align: 'right', sample: '1249', toggle: 'navUp' });
     text('navf_destU', '{{navDestU}}', 'p_unit', vx + 26, 465, 'dim', 5, 3, { align: 'left', sample: 'KM', toggle: 'navUp' });
-    text('navf_destH', 'DESTINATION', 'p_tiny', vx, 494, 'dim', 5, 3, { toggle: 'navUp' });
+    // the chequered flag beside DESTINATION, the two centred together
+    const fw = 24, dw = textW('p_tiny', 'DESTINATION'), d0 = vx - (fw + 7 + dw) / 2;
+    icon('navf_flag', 'flag', d0 + fw / 2, 493, fw, fw, 'fg', 5, 3, 'navUp');
+    text('navf_destH', 'DESTINATION', 'p_tiny', d0 + fw + 7, 494, 'dim', 5, 3, { align: 'left', toggle: 'navUp' });
 }
 // --- 3 (front, middle): the rev counter 0 .. 8 x 1000 rpm, yellow a thousand below the redline, red from it, Hyper's LEDs round it ---
 {

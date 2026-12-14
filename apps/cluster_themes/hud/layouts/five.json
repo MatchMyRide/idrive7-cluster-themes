@@ -1128,19 +1128,33 @@
       "toggle": "navUp"
     },
     {
+      "id": "navf_flag",
+      "type": "icon",
+      "icon": "flag",
+      "class": "content",
+      "z": 5,
+      "conn": 3,
+      "x": 1314,
+      "y": 481,
+      "w": 24,
+      "h": 24,
+      "color": "fg",
+      "toggle": "navUp"
+    },
+    {
       "id": "navf_destH",
       "type": "text",
       "class": "content",
       "z": 5,
       "conn": 3,
-      "x": 1326,
+      "x": 1345,
       "y": 483,
       "w": 93,
       "h": 21,
       "text": "DESTINATION",
       "font": "p_tiny",
       "color": "dim",
-      "align": "center",
+      "align": "left",
       "toggle": "navUp"
     },
     {

@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Unreleased
 
+- **Cluster Themes 0.37.6:** **Five**: a chequered finish flag beside DESTINATION in dial 4's directions.
 - **Cluster Themes 0.37.5:** **Five**: without the Waze map, dial 4 shows BMW's directions while a route runs (the turn's arrow, distance and street, the distance to the destination), and boost over oil pressure only when no route runs. "km/h" sits a little further from a three-figure speed.
 - **Cluster Themes 0.37.4:** **Five**: the speed in figures in the rev counter is blue, so it stands out.
 - **Cluster Themes 0.37.3:** **Five**: the speed dial goes to 300 km/h (200 mph), the trip under the left dials is gone, and dial 5's car sits in the middle of the dial with its states further from it.

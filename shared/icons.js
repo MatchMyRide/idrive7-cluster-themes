@@ -5,7 +5,8 @@
  *   gauge (engine), shock (chassis), wheel (steering), cog (gearbox), stack (the gear's shift program
  *   lines), therm (coolant), oilcan (oil), fuel (pump), tyre (a wheel seen from the side: ring, hub, tread notches),
  *   engine (the engine-block pictogram), drivetrain (two axles and the shaft from above), exhaust (twin tailpipes over the bumper line, BMW's flap symbol),
- *   turbo (the charger: housing, outlet, compressor wheel), coolant (a thermometer standing in waves).
+ *   turbo (the charger: housing, outlet, compressor wheel), coolant (a thermometer standing in waves), flag (the chequered
+ *   finish flag: the destination).
  */
 function seg(px, py, ax, ay, bx, by) {
     const pax = px - ax, pay = py - ay, bax = bx - ax, bay = by - ay;
@@ -66,6 +67,18 @@ const ICONS = {
         for (let i = 0; i < 6; i++) {
             const a = i * Math.PI / 3;
             d = Math.min(d, seg(x, y, 0.45 + 0.09 * Math.sin(a), 0.56 - 0.09 * Math.cos(a), 0.45 + 0.24 * Math.sin(a + 0.6), 0.56 - 0.24 * Math.cos(a + 0.6)) - 0.035);
+        }
+        return d;
+    },
+    // flag: the chequered finish flag on its pole (the destination): every other square inked, the rest kept by a thin frame
+    flag: (x, y) => {
+        const x0 = 0.26, x1 = 0.92, y0 = 0.1, y1 = 0.58, nx = 4, ny = 3, w = (x1 - x0) / nx, h = (y1 - y0) / ny;
+        let d = Math.min(seg(x, y, 0.2, 0.08, 0.2, 0.94) - 0.055,                                         // the pole
+            Math.abs(Math.max(Math.abs(x - (x0 + x1) / 2) - (x1 - x0) / 2, Math.abs(y - (y0 + y1) / 2) - (y1 - y0) / 2)) - 0.025);
+        if (x > x0 && x < x1 && y > y0 && y < y1) {
+            const i = Math.min(nx - 1, Math.floor((x - x0) / w)), j = Math.min(ny - 1, Math.floor((y - y0) / h));
+            const inCell = Math.max(Math.abs(x - (x0 + (i + 0.5) * w)) - w / 2, Math.abs(y - (y0 + (j + 0.5) * h)) - h / 2);   // < 0 inside
+            d = Math.min(d, (i + j) % 2 === 0 ? inCell : -inCell);
         }
         return d;
     },
