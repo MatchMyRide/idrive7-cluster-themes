@@ -112,11 +112,12 @@
  *             arc). "c" [x, y] the centre (target px), "R" the bezel's outer radius, "bezel" [width, black ring outside,
  *             bright line 0..1], "rim" the radius the ticks end at, "cut" [x, y, x2, y2] a notch (px from c), "groove"
  *             [from, to (x R), every px, strength]. "scales" (1 or 2): { hub [x, y], from / to (degrees clockwise from 12),
- *             steps, per (steps per major), major [len, w], minor [len, w, inset], red ("redline" or 0..1), marks [blue,
+ *             steps, per (steps per major), major [len, w], minor [len, w, inset], red ("redline", 0..1 or in the
+ *             scale's units: 6500), marks [blue,
  *             red], measure speed | rpm, else signal, min, max, speedScale { metric, us } (max), len, tail (needle px) }.
  *             "needle" { w [at the hub, at the tip], hub (radius), shadow (px) }, "fuel" { r, from, to } the fuel arc.
  *             "sx" stretches it sideways (an oval; hubs and labels are placed in the round dial's space). A scale's
- *             "warn" ("redline-1000" or 0..1) starts a yellow band up to the red one. "leds" { count } Hyper's LEDs round
+ *             "warn" ("redline-1000", 0..1 or in its units) starts a yellow band up to the red one. "leds" { count } Hyper's LEDs round
  *             the outside along scale 1 (white, yellow from the yellow band, red from the red one, blinking past it).
  *             "win" [x, y, r]: a round window (target px) where a hosted map shows. Roles faceLite / faceDark (the
  *             face), dialRed. The numbers are text widgets. A layout's "hostMap" { conn, x, y, w, h, src [x, y, w, h] }
@@ -2529,12 +2530,13 @@ class HudApp {
                 const sc = S[n - 1];
                 if (!sc) { c.uniform(ref, 'u_a' + n, [0, 1, 0, 1]); c.uniform(ref, 'u_t' + n, [0, 0, 0, 0]); c.uniform(ref, 'u_m' + n, [2, 0, 0, 0]); return; }
                 const mn = sc.min || 0, mx = sc.max || 8000;
-                const red = sc.red === 'redline' ? Math.min(1, (this.setting('redline') - mn) / (mx - mn)) : isNum(sc.red) ? sc.red : 2;
+                const frac = (v) => (v > 1 ? (v - mn) / (mx - mn) : v);   // a band's start: 0..1 of the scale, or in its units (6500 rpm)
+                const red = sc.red === 'redline' ? Math.min(1, (this.setting('redline') - mn) / (mx - mn)) : isNum(sc.red) ? frac(sc.red) : 2;
                 const mi = sc.minor || [0, 0, 0], ma = sc.major || [0, 0];
                 c.uniform(ref, 'u_a' + n, [sc.from * deg, (sc.to - sc.from) * deg, sc.steps, sc.per || 1]);
                 c.uniform(ref, 'u_t' + n, [ma[0], mi[0], ma[1], mi[1]]);
                 c.uniform(ref, 'u_m' + n, [red, sc.marks && sc.marks[0] ? 1 : 0, sc.marks && sc.marks[1] ? 1 : 0, mi[2] || 0]);
-                warn[n - 1] = sc.warn === 'redline-1000' ? Math.max(0, (this.setting('redline') - 1000 - mn) / (mx - mn)) : isNum(sc.warn) ? sc.warn : 2;
+                warn[n - 1] = sc.warn === 'redline-1000' ? Math.max(0, (this.setting('redline') - 1000 - mn) / (mx - mn)) : isNum(sc.warn) ? frac(sc.warn) : 2;
                 if (n === 1) bands = [warn[0] < 1.5 ? warn[0] : red, red];
             });
             c.uniform(ref, 'u_warn', warn);
@@ -2893,7 +2895,7 @@ class HudApp {
             const fuel = w.fuel ? (isNum(fr) ? Math.round(Math.min(1, Math.max(0, fr)) * 100) / 100 : 0) : -1;
             let led = -1;
             if (w.leds && S[0]) {
-                const raw = this._raw('rpm'), past = isNum(raw) && raw >= this.setting('redline');
+                const past = vals[0] >= (x.bands ? x.bands[1] : 2) - 0.0005;   // in the red band: every LED blinks
                 led = vals[0] + 2 * (past ? (Math.floor(now / 100) % 2 ? 2 : 1) : 0);
             }
             const key = vals.join('|') + '|' + fuel + '|' + led;
