@@ -573,6 +573,9 @@ class HudApp {
             if ((this.mapLayout || this.hostMap) && this.setting('mapUp') !== this.mapShown) this._rebuild(); else this._status();
         })) : null;
         this.mapShown = false;           // "mapUp" when the layout was built
+        this.navGuide = false;           // BMW's directions are running (kept across rebuilds; "navUp")
+        this.navGuideOffAt = 0;          // when the last turn went (the guidance counts as over 8 s later)
+        this.navToggles = false;         // the active layout has widgets toggled by "navUp" / "mapOrNav"
         this.hostMap = null;             // the active layout's "hostMap": where Waze's map is hosted in the theme
         this.hostClient = null;          // the connection whose layers host it
         this.hostLive = false;           // cluster-render says that host is live (a short wait after a rebuild doesn't count)
@@ -723,6 +726,10 @@ class HudApp {
     /** A setting's value, or its default when the saved value isn't one the schema allows. */
     setting(key) {
         // "mapUp": not saved, the Waze map is showing inside the theme now (the setting on, waze.js says so)
+        // "navUp": BMW's route guidance gives directions (held 8 s past its last turn) and no Waze map is in the theme;
+        // "mapOrNav": either. Not saved; a layout using them is rebuilt when they change (Five's dial 4)
+        if (key === 'navUp') return !!(this.navGuide && !this.setting('mapUp'));
+        if (key === 'mapOrNav') return !!(this.setting('mapUp') || this.setting('navUp'));
         if (key === 'mapUp') {
             if (this.hostMap) return !!(this.hostLive && this.waze && this.waze.st && this.waze.st.state === 'showing' && this.ctx.settings.get('mapInTheme') === true);
             return !!(this.waze && this.waze.up && this.ctx.settings.get('mapInTheme') === true);
@@ -2053,6 +2060,7 @@ class HudApp {
         }
         this.problem = null;
         this.mapLayout = layout.widgets.some((w) => w.holeWhen === 'mapUp');
+        this.navToggles = layout.widgets.some((w) => /navUp|mapOrNav/.test(w.toggle || ''));
         this._hostMapFor(layout.hostMap || null);
         this._wazeWant();
         this.layoutSlots = layout.slots || [];
@@ -2067,6 +2075,7 @@ class HudApp {
         this.log.info('layout "' + layout.name + '", theme ' + this.theme.name + (this.layoutTheme ? '' : ' (' + this.setting('hudTheme') + ')'));
         const shown = layout.widgets.filter((w) => !(w.toggle && !this._toggleOn(w.toggle)) && !(w.themes && w.themes.indexOf(this.themeName) < 0));
         this.shown = shown;              // for a scale to find its rev bar (driver camera wings)
+        if (!shown.some((w) => w.type === 'nav')) this.navGuide = false;   // no directions widget (setting off): none can run
         this._setNeeds(shown);
         // plan the layers first (a sheet's size is only known once every member is placed), then make them
         // in that order: within a class and z, cluster-render puts the newer layer on top. Small sheets
@@ -3074,6 +3083,16 @@ class HudApp {
         const M = this._navMods(), v = this._navSource().view(this._navMode()), m = v && v.show;
         const opts = { color: color(this.theme, x.w.color || 'fg'), align: x.w.align === 'left' ? 'left' : 'right' };
         this.navShown = !!m;
+        // "navUp" layouts: on at the first turn, off only 8 s after the last (a gap in the car's turns isn't the end)
+        if (this.navToggles) {
+            if (m) this.navGuideOffAt = 0; else if (!this.navGuideOffAt) this.navGuideOffAt = now;
+            const on = !!m || (this.navGuide && now - this.navGuideOffAt < 8000);
+            if (on !== this.navGuide) {
+                this.navGuide = on;
+                this.log.info('directions ' + (on ? 'running: dial 4 shows them' : 'over: dial 4 back to its gauges'));
+                setTimeout(() => this._guard('directions', () => this._rebuild()), 0);
+            }
+        }
         this.navM = m || null;          // the turn shown (its dtd: metres to the destination, when the car gives it)
         // frames with "showWhen": "nav" come and go with the directions
         this.widgets.forEach((y) => { if (y.w.showWhen === 'nav' && y.ref && y.navOn !== this.navShown) { y.navOn = this.navShown; y.c.uniform(y.ref, 'u_alpha', [this.navShown ? 1 : 0]); } });
