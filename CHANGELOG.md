@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Unreleased
 
+- **Cluster Themes 0.37.3:** **Five**: the speed dial goes to 300 km/h (200 mph), the trip under the left dials is gone, and dial 5's car sits in the middle of the dial with its states further from it.
 - **Cluster Themes 0.37.2:** **Five**: no outside temperature and time under the left dials any more, only the trip.
 - **Cluster Themes 0.37.1:** **Five**: the outer dials are round again; dial 5 shows the car from above instead of text rows: the driven axles light up (AWD blue front and rear, RWD only the rear in red), the tailpipes glow with the exhaust flap (open red, closed blue, auto white), the state words beside it. Not yet tested on a car.
 - **Cluster Themes 0.37.0:** **Five** set up for the M440i: the outer dials are ovals; dial 1 shows oil and water temperature with needles, dial 5 the exhaust flap and AWD / RWD; the speed dial lost its notch; the rev counter is yellow a thousand rpm below the redline and red from it, with Hyper's LEDs round it, grooves only along its scale and a blue fuel arc. Dial 4 can show **Waze's map** in a round window: with "Show Waze map inside the theme" on, the theme asks cluster-render (0.8.2 or later) to draw Waze on Cluster's map there ("Hosting from layers"); without the map it shows boost over oil pressure. Not yet tested on a car.
