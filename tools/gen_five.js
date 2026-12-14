@@ -200,11 +200,8 @@ const MAP = {};
     text('tach_rangeU', '{{u:distLc}}', 'p_unit', ...P(632, 357.5), 'fg', 8, 2, { align: 'left', sample: 'km' });
     icon('tach_fuel', 'fuel', ...P(690, 356), 24, 26, 'fg', 8, 2);
 }
-// --- below the left dials: outside temperature and the time, then the trip; at the lower right the drive mode ---
-text('info_temp', '{{outside}}', 'p_info', 398, 604, 'fg', 10, 3, { align: 'right', sample: '-27' });
-text('info_deg', '{{u:temp}}', 'p_infoU', 399, 604, 'fg', 10, 3, { align: 'left', sample: '°C' });
-text('info_time', '{{time}}', 'p_info', 436, 604, 'fg', 10, 3, { align: 'left', sample: '15:41' });
-text('info_trip', '{{tripKm}} {{u:distLc}}', 'p_info2', 432, 631, 'fg', 10, 3, { sample: '188.8 km' });
+// --- below the left dials the trip, at the lower right the drive mode ---
+text('info_trip', '{{tripKm}} {{u:distLc}}', 'p_info2', 432, 618, 'fg', 10, 3, { sample: '188.8 km' });
 text('info_mode', '{{mode}}', 'p_info', ...T(957.5, 398.5), 'fg', 10, 3, { sample: 'SPORT PLUS' });
 
 const win = Math.round(MAP.r);
