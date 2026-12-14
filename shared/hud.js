@@ -123,6 +123,9 @@
  *             asks cluster-render (0.8.2+, "Hosting from layers") to draw Waze's map (its "map" target) there, under
  *             that connection's layers, while "Show Waze map inside the theme" is on; "mapUp" is then on while that
  *             host is live and Waze shows its map (widgets with toggle "mapUp" / "!mapUp" swap the window in).
+ *   pstat     effect layer (shaders.js pstat), Five's dial 5: the car from above, its driven axles lit in the
+ *             drivetrain's colour (AWD blue, RWD the rear red), its tailpipes glowing in the exhaust flap's (open red,
+ *             closed blue, auto white). "car" [x, y, scale, across] (target px; 1: 150 px long, front up; across 1: front to the left).
  *   meter     effect layer (shaders.js meter): a segmented bar, "signal" between "min" and "max" (raw units: km/h, C,
  *             bar, rpm), "segments" (20), "gap" px (4), "vertical": true fills upward; "colors" [3 roles] lit below
  *             "at"[0] / up to "at"[1] / past it (fractions of the bar), "trackColor" (track); "peak": ms (true = 3 s)
@@ -2494,6 +2497,11 @@ class HudApp {
             const hx = w.hex;
             c.uniform(ref, 'u_hex', hx ? [hx.edge, hx.middle, hx.at[0] - w.x, hx.at[1] - w.y] : [0, 0, 0, 0]);
             c.uniform(ref, 'u_hexClear', hx && hx.clear ? [hx.clear[0] - w.x, hx.clear[1] - w.y, hx.clear[2]] : [0, 0, 0]);   // "clear": [x, y, r] target px, kept dark
+        } else if (w.type === 'pstat') {      // Five's car picture (shaders.js pstat): the state set by the update
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_car', [w.car[0] - w.x, w.car[1] - w.y, w.car[2] || 1, w.car[3] ? 1 : 0]);
+            c.uniform(ref, 'u_drive', [0.26, 0.25, 0.29, -1]);
+            c.uniform(ref, 'u_flap', [0.75, 0.74, 0.78, -1]);
         } else if (w.type === 'rdial') {      // Five's round dials (shaders.js rdial): part 1 the still face, part 2 the needles
             const L = (pt) => [pt[0] - w.x, pt[1] - w.y], S = w.scales || [], deg = Math.PI / 180;
             c.uniform(ref, 'u_size', [w.w, w.h]);
@@ -2850,6 +2858,14 @@ class HudApp {
             x.last = key;
             x.c.uniform(x.ref, 'u_value', [q]);
             x.c.uniform(x.ref, 'u_flash', [this.flash ? 1 : 0]);
+        } else if (w.type === 'pstat') {
+            // the drivetrain and the exhaust flap as the texts show them; sent only when one changes
+            const f = this._token('flap'), dr = this._token('drivetrain'), key = f + '|' + dr;
+            if (!force && key === x.last) return;
+            x.last = key;
+            const k = (c) => [c[0] / 255, c[1] / 255, c[2] / 255], blue = k(VERDICT.COLD), red = k(color(this.theme, 'hot')), white = [0.92, 0.92, 0.95];
+            x.c.uniform(x.ref, 'u_drive', dr === 'AWD' ? blue.concat([1]) : dr === 'RWD' ? red.concat([0]) : [0.26, 0.25, 0.29, -1]);
+            x.c.uniform(x.ref, 'u_flap', f === 'OPEN' ? red.concat([1]) : f === 'CLOSED' ? blue.concat([0]) : f === 'AUTO' ? white.concat([0.5]) : [0.75, 0.74, 0.78, -1]);
         } else if (w.type === 'rdial') {
             if (w.part !== 2) return;          // the face: set once
             const S = w.scales || [], us = this.setting('units') === 'us', deg = Math.PI / 180;

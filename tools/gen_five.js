@@ -2,9 +2,9 @@
 'use strict';
 /**
  * Writes apps/cluster_themes/hud/layouts/five.json, the Five theme: five round dials after a sports car's cluster,
- * measured off a photo of one, then set up for the M440i: 1 oil and water temperature (an oval), 2 speed, 3 the rev
- * counter with Hyper's LEDs round it, 4 Waze's map in a round window (boost and oil pressure while there is none),
- * 5 the exhaust flap and AWD / RWD (an oval).
+ * measured off a photo of one, then set up for the M440i: 1 oil and water temperature, 2 speed, 3 the rev counter with
+ * Hyper's LEDs round it, 4 Waze's map in a round window (boost and oil pressure while there is none), 5 the car from
+ * above with its driven axles and tailpipes lit (xDrive AWD / RWD, the exhaust flap).
  *
  *   node tools/gen_five.js
  *
@@ -27,7 +27,7 @@ const r1 = (v) => Math.round(v * 10) / 10;
 
 // the baked fonts' metrics: an ink height per font (size x the face's figure height, plus the stroke) for centring
 const INK = { p_tach: 41 * 0.77 + 4, p_big: 22 * 0.77 + 2, p_mid: 20 * 0.77 + 2, p_small: 11 * 0.77 + 2, p_speed: 70 * 0.77 + 4,
-    p_val: 29 * 0.77 + 2, p_info: 18 * 0.77 + 2, p_infoU: 21 * 0.72, p_info2: 25 * 0.77 + 2, p_unit: 18 * 0.72, p_tiny: 14 * 0.72, p_badge: 29 * 0.73 };
+    p_val: 29 * 0.77 + 2, p_info: 18 * 0.77 + 2, p_infoU: 21 * 0.72, p_info2: 25 * 0.77 + 2, p_unit: 18 * 0.72, p_tiny: 14 * 0.72, p_badge: 29 * 0.73, p_state: 27 * 0.7 };
 const fontCache = {};
 function font(name) {
     if (!fontCache[name]) fontCache[name] = JSON.parse(fs.readFileSync(path.join(FONTS, name + '.json'), 'utf8'));
@@ -116,33 +116,35 @@ function dial(d) {
 add({ id: 'bg', type: 'fill', class: 'content', z: 0, conn: 0, x: 0, y: 0, w: 1920, h: 660, color: 'bg' });
 
 const TEMP = { major: [24, 6.5], minor: [14, 2.8, 2], gap: 8, tail: 32 };
-// --- 1 (back, left, an oval): oil temperature over the top, water temperature round the bottom, both cold at the left ---
+// --- 1 (back, left): oil temperature over the top, water temperature round the bottom, both cold at the left ---
 {
-    const c = [300, 427], R = 154, sx = 1.22, h1 = [c[0] + 0.1 * R, c[1] - 0.2 * R], h2 = [c[0] + 0.1 * R, c[1] + 0.2 * R];
-    dial({ id: 'temps', c, R, sx, rim: 0.93, bezel: 8, gap: 5, line: 0.3, z: 1, conn: 0,
+    const c = T(240, 266), R = 97 * S, h1 = [c[0] - 0.07 * R, c[1] - 0.14 * R], h2 = [c[0] - 0.07 * R, c[1] + 0.14 * R];
+    dial({ id: 'temps', c, R, rim: 0.93, bezel: 8, gap: 5, line: 0.3, z: 1, conn: 0,
         scales: [
-            Object.assign({ hub: h1, from: 278, to: 396, steps: 4, per: 2, signal: 'oil', min: 50, max: 150, marks: [true, true],
+            Object.assign({ hub: h1, from: 280, to: 388, steps: 4, per: 2, signal: 'oil', min: 50, max: 150, marks: [true, true],
                 labels: [{ at: 0, text: '50', font: 'p_mid' }, { at: 2, text: '100', font: 'p_mid' }, { at: 4, text: '150', font: 'p_mid' }] }, TEMP),
-            Object.assign({ hub: h2, from: 262, to: 144, steps: 4, per: 2, signal: 'coolant', min: 60, max: 120, marks: [true, true],
+            Object.assign({ hub: h2, from: 260, to: 152, steps: 4, per: 2, signal: 'coolant', min: 60, max: 120, marks: [true, true],
                 labels: [{ at: 0, text: '60', font: 'p_mid' }, { at: 2, text: '90', font: 'p_mid' }, { at: 4, text: '120', font: 'p_mid' }] }, TEMP),
         ],
         needle: { w: [7, 4.3], hub: 17.5, shadow: 2 } });
     // beside the hubs, as on the photo's twin dial: the oil can, the unit, the water symbol
-    icon('temps_oil', 'oilcan', 366, 386, 48, 28, 'dim', 2, 0);
-    text('temps_unit', '°C', 'p_unit', 364, 427, 'dim', 2, 0);
-    icon('temps_water', 'coolant', 364, 468, 32, 32, 'dim', 2, 0);
+    icon('temps_oil', 'oilcan', 366, 392, 42, 25, 'dim', 2, 0);
+    text('temps_unit', '°C', 'p_unit', 366, 427, 'dim', 2, 0);
+    icon('temps_water', 'coolant', 366, 462, 30, 30, 'dim', 2, 0);
 }
-// --- 5 (back, right, an oval): the exhaust flap and AWD / RWD, no scale ---
+// --- 5 (back, right): the car from above (shaders.js pstat): the driven axles lit, the tailpipes glowing by the flap ---
 {
-    const c = [1625, 454], R = 147, sx = 1.22;
-    dial({ id: 'state', c, R, sx, rim: 0.93, bezel: 8, gap: 5, line: 0.3, z: 1, conn: 0 });
-    const x = 1592, xt = 1622;
-    icon('state_iflap', 'exhaust', x, 405, 44, 34, 'dim', 2, 0);
-    text('state_hflap', 'EXHAUST FLAP', 'p_tiny', xt, 393, 'dim', 2, 0, { align: 'left' });
-    text('state_flap', '{{flap}}', 'p_info2', xt, 420, 'fg', 2, 0, { align: 'left', sample: 'CLOSED', extra: { valueColors: { OPEN: 'hot', CLOSED: 'cold' } } });
-    icon('state_idrive', 'drivetrain', x, 503, 40, 34, 'dim', 2, 0);
-    text('state_hdrive', 'DRIVETRAIN', 'p_tiny', xt, 491, 'dim', 2, 0, { align: 'left' });
-    text('state_drive', '{{drivetrain}}', 'p_info2', xt, 518, 'fg', 2, 0, { align: 'left', sample: 'AWD', extra: { valueColors: { AWD: 'cold', RWD: 'hot' } } });
+    const c = T(1036.5, 283), R = 92.5 * S;
+    dial({ id: 'state', c, R, rim: 0.93, bezel: 8, gap: 5, line: 0.3, z: 1, conn: 0 });
+    // the car across the dial, front to the left: xDrive's state over it, the flap's under it
+    const car = [1622, 446], k = 0.98, m = 26;          // m: room round the car for the glows
+    add({ id: 'state_car', type: 'pstat', class: 'content', z: 2, conn: 0, x: Math.round(car[0] - (74 + m) * k), y: Math.round(car[1] - (40 + m) * k),
+        w: Math.round((74 + 88 + 2 * m) * k), h: Math.round(2 * (40 + m) * k), car: [car[0], car[1], k, 1] });
+    const y1 = car[1] - 64, y2 = car[1] + 60, xl = car[0] - 70;
+    text('state_hdrive', 'XDRIVE', 'p_tiny', xl, y1, 'dim', 2, 0, { align: 'left' });
+    text('state_drive', '{{drivetrain}}', 'p_state', xl + 68, y1 - 1, 'fg', 2, 0, { align: 'left', sample: 'AWD', extra: { valueColors: { AWD: 'cold', RWD: 'hot' } } });
+    text('state_hflap', 'EXHAUST', 'p_tiny', xl, y2, 'dim', 2, 0, { align: 'left' });
+    text('state_flap', '{{flap}}', 'p_state', xl + 68, y2 - 1, 'fg', 2, 0, { align: 'left', sample: 'CLOSED', extra: { valueColors: { OPEN: 'hot', CLOSED: 'cold' } } });
 }
 // --- 2 (middle, left): speed 0 .. 360 km/h (0 .. 240 mph) from the bottom round to the upper right ---
 {
@@ -214,10 +216,10 @@ const out = {
     // Waze's map in dial 4's window: the middle square of its 1088 x 480 picture, under connection 1's layers
     hostMap: { conn: 1, x: Math.round(MAP.c[0]) - win, y: Math.round(MAP.c[1]) - win, w: 2 * win, h: 2 * win, src: [304, 0, 480, 480] },
     _about: 'Five round dials after a sports car\'s cluster, generated by tools/gen_five.js (edit that and run it): 1 oil and water ' +
-        'temperature (an oval), 2 speed 0..360 km/h (0..240 mph), 3 the rev counter 0..8000 (yellow a thousand below the redline, red ' +
+        'temperature, 2 speed 0..360 km/h (0..240 mph), 3 the rev counter 0..8000 (yellow a thousand below the redline, red ' +
         'from it, Hyper\'s LEDs round it) with the M emblem and model, the speed in figures, the range and the fuel arc, 4 Waze\'s map ' +
         'in a round window (hostMap; "Show Waze map inside the theme" on and Waze on Cluster running) or boost over oil pressure, ' +
-        '5 the exhaust flap and AWD / RWD (an oval). Each dial is shaders.js rdial layers (the face drawn once, the needles), back ' +
+        '5 the car from above showing AWD / RWD and the exhaust flap. Each dial is shaders.js rdial layers (the face drawn once, the needles), back ' +
         'to front: 1 and 5, 2 and 4, the rev counter. Temperatures read in C and pressures in bar in every units setting. Widget ' +
         'reference: shared/hud.js header.',
     widgets,

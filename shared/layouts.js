@@ -45,6 +45,7 @@ const TYPES = {
     nline: ['points'],
     bgauge: ['center', 'r'],
     rdial: ['c', 'R', 'scales'],
+    pstat: ['car'],
     ribbon: ['curve', 'span'],
     deco: [],
     nav: [],

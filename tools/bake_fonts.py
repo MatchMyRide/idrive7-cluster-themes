@@ -118,6 +118,7 @@ CLUSTER_FONTS = [
     ('p_unit', 'Barlow-Medium.ttf', 18, LOWER + UPPER + DIGITS + '/°.:+- '),
     ('p_info2', 'Michroma-Regular.ttf', 25, DIGITS + ':+-. ' + LOWER + UPPER, 1, None, None, '', 0, 0, 0.82),
     ('p_infoU', 'BarlowSemiCondensed-SemiBold.ttf', 21, '°CF'),   # the status line's unit: Michroma's degree sign sits low
+    ('p_state', 'BarlowSemiCondensed-SemiBold.ttf', 27, UPPER + ' -'),   # dial 5's states beside the car (AWD, CLOSED)
     ('p_tiny', 'Barlow-Medium.ttf', 14, LOWER + UPPER + DIGITS + '/°.:+- '),
     ('p_badge', 'Outfit[wght].ttf', 29, UPPER + LOWER + DIGITS + ' -', 0, 'Black'),
     # Ribbon: Outfit (SIL OFL), thin and calm: the huge speed, the side readouts, small spaced labels

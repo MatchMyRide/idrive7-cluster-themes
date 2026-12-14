@@ -2071,4 +2071,67 @@ void main() {
 }
 `;
 
-module.exports = { rdial: RDIAL, bgauge: BGAUGE, nline: NLINE, hframe: HFRAME, scarc: SCARC, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, dial: DIAL, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO };
+const PSTAT = `// The car from above as a status picture (GLSL ES 1.00), the Five theme's dial 5: the body's outline and cabin, four
+// wheels, the axles and the prop shaft, the twin tailpipes. The driven axles light up in the drivetrain's colour with a
+// glow under their wheels (all-wheel drive: both; rear-wheel drive: the rear, the front dark); the tailpipes glow in
+// the exhaust flap's colour, bigger while it is open. Units: the car 150 long, 72 wide, front up, scaled by u_car.z;
+// u_car.w 1 lays it across, front to the left.
+//   u_size, u_car (centre layer px, scale, across), u_drive (rgb, state: 1 AWD, 0 RWD, < 0 unknown),
+//   u_flap (rgb, state: 1 open, 0 closed, 0.5 auto, < 0 unknown)
+precision mediump float;
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec4 u_car;
+uniform vec4 u_drive;
+uniform vec4 u_flap;
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+vec4 over(vec4 top, vec4 under) {
+    float a = top.a + under.a * (1.0 - top.a);
+    if (a <= 0.0) return vec4(0.0);
+    return vec4((top.rgb * top.a + under.rgb * under.a * (1.0 - top.a)) / a, a);
+}
+float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+
+void main() {
+    float k = u_car.z;                                   // px per car unit (edges anti-aliased over a pixel)
+    vec2 p = (v_uv * u_size - u_car.xy) / k;
+    if (u_car.w > 0.5) p = p.yx;
+    vec4 c = vec4(0.0);
+    vec3 dim = vec3(0.26, 0.25, 0.29);
+    bool known = u_drive.w > -0.5;
+    vec3 front = u_drive.w > 0.5 ? u_drive.rgb : dim;
+    vec3 rear = known ? u_drive.rgb : dim;
+    float fOn = u_drive.w > 0.5 ? 1.0 : 0.0, rOn = known ? 1.0 : 0.0;
+    vec2 wq = vec2(abs(p.x) - 39.0, abs(p.y) - 46.0);      // the nearest wheel's centre, folded
+    bool fr = p.y < 0.0;
+    float wheel = rbox(wq, vec2(7.5, 15.0), 4.0);
+    // the glow under the driven wheels, and under the tailpipes
+    c = over(vec4(fr ? front : rear, 0.5 * (fr ? fOn : rOn) * exp(-max(wheel, 0.0) / 9.0)), c);
+    vec2 tq = vec2(abs(p.x) - 14.0, p.y - 81.0);
+    float pipe = length(tq) - 5.5;
+    float open = u_flap.w > 0.75 ? 1.0 : 0.0;
+    c = over(vec4(u_flap.rgb, (u_flap.w > -0.5 ? 0.35 + 0.35 * open : 0.0) * exp(-max(pipe, 0.0) / (5.0 + 7.0 * open))), c);
+    // the body: dark glass with a bright outline, the cabin a shade lighter
+    float body = rbox(p, vec2(34.0, 74.0), 24.0);
+    c = over(vec4(0.06, 0.055, 0.075, 0.92 * cov(body * k)), c);
+    float cab = rbox(p - vec2(0.0, -2.0), vec2(24.0, 33.0), 13.0);
+    c = over(vec4(0.15, 0.14, 0.18, 0.9 * cov(cab * k)), c);
+    c = over(vec4(0.42, 0.4, 0.46, cov(abs(cab) * k - 0.6)), c);
+    c = over(vec4(0.72, 0.7, 0.76, cov(abs(body) * k - 1.0)), c);
+    // the drivetrain: axles, the prop shaft, the differentials, the wheels
+    float ax = min(seg(p, vec2(-34.0, -46.0), vec2(34.0, -46.0)), seg(p, vec2(-34.0, 46.0), vec2(34.0, 46.0)));
+    c = over(vec4(fr ? front : rear, cov(ax * k - 1.6)), c);
+    c = over(vec4(rear, cov(seg(p, vec2(0.0, -40.0), vec2(0.0, 40.0)) * k - 1.4)), c);
+    c = over(vec4(fr ? front : rear, cov((length(vec2(p.x, abs(p.y) - 46.0)) - 5.0) * k)), c);
+    c = over(vec4(mix(vec3(0.1, 0.1, 0.12), fr ? front : rear, 0.85), cov(wheel * k)), c);
+    c = over(vec4(vec3(0.85), 0.5 * cov(abs(wheel) * k - 0.5)), c);
+    // the tailpipes
+    c = over(vec4(mix(vec3(0.75, 0.74, 0.78), u_flap.rgb, u_flap.w > -0.5 ? 0.9 : 0.0), cov(pipe * k)), c);
+    c = over(vec4(0.05, 0.05, 0.06, cov((length(tq) - 2.5) * k)), c);
+    gl_FragColor = c;
+}
+`;
+
+module.exports = { pstat: PSTAT, rdial: RDIAL, bgauge: BGAUGE, nline: NLINE, hframe: HFRAME, scarc: SCARC, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, dial: DIAL, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO };
